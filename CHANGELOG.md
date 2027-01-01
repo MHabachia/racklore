@@ -2,7 +2,7 @@
 
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [SemVer](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [1.2.0] – 2027-01-01
 
 Das Datenbankschema bleibt bei 13, zurück zu 1.1.0 geht es ohne Backup.
 
