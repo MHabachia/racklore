@@ -2,6 +2,15 @@
 
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [SemVer](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+Das Datenbankschema bleibt bei 13, zurück zu 1.1.0 geht es ohne Backup.
+
+### Neu
+- **Im Netzplan mit der Maus verbinden:** vom Punkt am Rand eines Geräts eine Linie zu einem anderen ziehen, dann Kabel oder Beziehung wählen
+- **Menü per Rechtsklick** im Netzplan, für Geräte, Verbindungen und die freie Fläche. Es öffnet sich auch über Umschalt+F10 und langes Drücken.
+- Gestrichelte Verbindungen lassen sich im Netzplan entfernen, mit „Rückgängig“.
+
 ## [1.1.0] – 2027-01-01
 
 Die erste stabile Version. **Das Datenbankschema ändert sich (13):** Zurück zu einer Beta geht es nur über ein Backup von vor dem Update.

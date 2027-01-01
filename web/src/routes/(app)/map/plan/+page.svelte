@@ -2,17 +2,19 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
-	import { api, type Cable, type Impact, type Topology, type TopologyLink } from '#lib/api/client.ts';
+	import { api, type Cable, type Impact, type RelationType, type Topology, type TopologyLink } from '#lib/api/client.ts';
 	import { media, vlansOf } from '#lib/cable.ts';
 	import CableDialog from '#lib/components/CableDialog.svelte';
 	import CableFacts from '#lib/components/CableFacts.svelte';
 	import Cables from '#lib/components/Cables.svelte';
+	import ContextMenu, { type MenuAt, type MenuItem } from '#lib/components/ContextMenu.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import ImpactList from '#lib/components/ImpactList.svelte';
 	import Led from '#lib/components/Led.svelte';
 	import MapKinds from '#lib/components/MapKinds.svelte';
 	import NetPath from '#lib/components/NetPath.svelte';
 	import NetPlan from '#lib/components/NetPlan.svelte';
+	import RelationDialog from '#lib/components/RelationDialog.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { download, toPng } from '#lib/graph/export.ts';
 	import type { Point } from '#lib/graph/graph.ts';
@@ -20,7 +22,7 @@
 	import { vlanWiring } from '#lib/graph/wiring.ts';
 	import { deviceLabel, errorText, mediumLabel, typeName } from '#lib/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { undoCable } from '#lib/undo.ts';
+	import { undoCable, undoRelation } from '#lib/undo.ts';
 	import { nodeHref, workspace } from '#lib/workspace.svelte.ts';
 
 	const params = $derived(page.url.searchParams);
@@ -41,6 +43,8 @@
 	let impact = $state.raw<Impact | null>(null);
 	let way = $state.raw<string[]>([]);
 	let dialog = $state.raw<{ from?: string; to?: string; cable?: Cable } | null>(null);
+	let relating = $state.raw<{ source: string; target?: string } | null>(null);
+	let menu = $state.raw<MenuAt | null>(null);
 	let query = $state('');
 	let missed = $state(false);
 	let version = $state(0);
@@ -164,13 +168,58 @@
 	}
 	async function remove(l: TopologyLink) {
 		try {
-			await api.removeCable(l.id);
-			workspace.offerUndo(m.cable_removed(), [undoCable(api, l, between(l))]);
-			set({ cable: '' });
+			if (l.relation) {
+				await api.removeRelation(l.id);
+				const was = { id: l.id, sourceId: l.a.entryId, targetId: l.b.entryId, type: 'connected_to', note: l.note, auto: false, canEdit: true } as const;
+				workspace.offerUndo(m.relation_removed(), [undoRelation(api, was, between(l))]);
+			} else {
+				await api.removeCable(l.id);
+				workspace.offerUndo(m.cable_removed(), [undoCable(api, l, between(l))]);
+			}
+			if (link === l.id) set({ cable: '' });
 			await load(true);
 		} catch (e) {
 			workspace.notice = errorText(e);
 		}
+	}
+	const canAdd = $derived(workspace.nodes.some((n) => n.kind === 'entry' && n.canEdit));
+	const editLink = (l: TopologyLink) => (dialog = l.relation ? { from: l.a.entryId, to: l.b.entryId } : { from: l.a.entryId, cable: l });
+	function connect(from: string, to: string, at: Point) {
+		menu = {
+			at, title: m.cable_between({ a: title(from), b: title(to) }), items: [
+				{ label: m.plan_as_cable(), icon: 'cable', run: () => (dialog = { from, to }) },
+				{ label: m.plan_as_relation(), icon: 'swap', run: () => (relating = { source: from, target: to }) }
+			]
+		};
+	}
+	function openMenu(on: { station: string; link: string }, at: Point) {
+		const station = byId.get(on.station);
+		const wire = data?.links.find((l) => l.id === on.link);
+		const items: MenuItem[] = [];
+		if (station) {
+			items.push({ label: m.map_open(), icon: 'eye', href: nodeHref(station) });
+			if (station.canEdit)
+				items.push(
+					{ label: m.plan_cable_from(), icon: 'cable', run: () => (dialog = { from: station.id }) },
+					{ label: m.plan_relation_from(), icon: 'swap', run: () => (relating = { source: station.id }) }
+				);
+			items.push({ label: m.impact(), icon: 'power', run: () => { showPanel(); set({ entry: station.id, cable: '', impact: station.id }); } });
+		} else if (wire) {
+			items.push({ label: m.plan_details(), icon: 'panel', run: () => selectLink(wire.id) });
+			if (wire.canEdit)
+				items.push(
+					{ label: wire.relation ? m.cable_from_relation() : m.edit(), icon: wire.relation ? 'cable' : 'pen', run: () => editLink(wire) },
+					{ label: m.delete(), icon: 'trash', danger: true, run: () => void remove(wire) }
+				);
+		} else {
+			if (canAdd) items.push({ label: m.cable_add(), icon: 'cable', run: () => (dialog = {}) });
+			items.push({ label: m.map_fit(), icon: 'search', run: () => plan$?.fit() }, { label: m.map_rearrange(), icon: 'path', run: () => void savePositions(true) });
+		}
+		menu = { at, title: station?.title ?? (wire ? between(wire) : m.plan()), items };
+	}
+	function related(type: RelationType) {
+		if (type !== 'connected_to' && type !== 'runs_on') workspace.notice = m.plan_relation_elsewhere();
+		void load(true);
 	}
 	async function save(format: 'svg' | 'png') {
 		try {
@@ -197,7 +246,7 @@
 			<MapKinds />
 			<span class="spacer"></span>
 			<form onsubmit={find}><input type="search" bind:value={query} oninput={() => (missed = false)} aria-label={m.map_search()} placeholder={m.map_search()} maxlength="200" /></form>
-			{#if workspace.nodes.some((n) => n.kind === 'entry' && n.canEdit)}<button onclick={() => (dialog = { from: selected })}><Icon name="plus" />{m.cable_add()}</button>{/if}
+			{#if canAdd}<button onclick={() => (dialog = { from: selected })}><Icon name="plus" />{m.cable_add()}</button>{/if}
 			<button onclick={() => (asList = !asList)}>{asList ? m.map_as_graph() : m.map_as_list()}</button>
 			<button class="icon" onclick={() => (panel = !panel)} aria-label={m.map_panel()} aria-expanded={panel} aria-controls="map-panel"><Icon name="panel" /></button>
 		</div>
@@ -219,14 +268,14 @@
 										<td><a href={nodeHref(byId.get(end.entryId)!)}>{title(end.entryId)}</a> <small class="muted">{end.port ? m.cable_port({ port: end.port }) : m.cable_port_unknown()}</small></td>
 									{/each}
 									<td>{#if l.relation}<span class="muted">{m.plan_relation_only()}</span>{:else}<CableFacts cable={l} />{/if}</td>
-									<td>{#if l.canEdit}<button class="icon" onclick={() => (dialog = l.relation ? { from: l.a.entryId, to: l.b.entryId } : { from: l.a.entryId, cable: l })} aria-label={l.relation ? `${m.cable_from_relation()}: ${between(l)}` : `${m.cable_edit()}: ${between(l)}`}><Icon name={l.relation ? 'plus' : 'pen'} /></button>{/if}</td>
+									<td>{#if l.canEdit}<button class="icon" onclick={() => editLink(l)} aria-label={l.relation ? `${m.cable_from_relation()}: ${between(l)}` : `${m.cable_edit()}: ${between(l)}`}><Icon name={l.relation ? 'plus' : 'pen'} /></button>{/if}</td>
 								</tr>
 							{/each}
 						</tbody>
 					</table>
 				</div>
 			{:else}
-				<NetPlan bind:this={plan$} {plan} {positions} {look} {selected} {link} {focus} {open} onselect={select} onlink={selectLink} ontoggle={toggle}
+				<NetPlan bind:this={plan$} {plan} {positions} {look} {selected} {link} {focus} {open} onselect={select} onlink={selectLink} ontoggle={toggle} onconnect={connect} onmenu={openMenu}
 					onmove={(id, to) => { saved = new Map(saved).set(id, to); moved = true; }} />
 				<div class="zoom">
 					<button class="icon" onclick={() => plan$?.zoom(1.5)} aria-label={m.zoom_in()}><Icon name="plus" /></button>
@@ -258,8 +307,8 @@
 				{/if}
 				{#if currentLink.canEdit}
 					<div class="actions">
-						{#if currentLink.relation}<button class="primary" onclick={() => (dialog = { from: currentLink.a.entryId, to: currentLink.b.entryId })}>{m.cable_from_relation()}</button>
-						{:else}<button onclick={() => (dialog = { from: currentLink.a.entryId, cable: currentLink })}>{m.edit()}</button><button class="danger" onclick={() => remove(currentLink)}>{m.delete()}</button>{/if}
+						<button class={{ primary: currentLink.relation }} onclick={() => editLink(currentLink)}>{currentLink.relation ? m.cable_from_relation() : m.edit()}</button>
+						<button class="danger" onclick={() => remove(currentLink)}>{m.delete()}</button>
 					</div>
 				{/if}
 			</section>
@@ -301,6 +350,8 @@
 		</section>
 	</aside>
 </div>
+{#if menu}{#key menu}<ContextMenu {...menu} onclose={() => (menu = null)} />{/key}{/if}
+{#if relating}<RelationDialog {...relating} onclose={() => (relating = null)} oncreated={related} />{/if}
 {#if dialog}<CableDialog {...dialog} onclose={() => (dialog = null)} onchanged={() => { if (currentLink?.relation) set({ cable: '' }); return load(true); }} />{/if}
 
 <style>

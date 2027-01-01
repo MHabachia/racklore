@@ -54,6 +54,13 @@ Ausfall genauer: „ohne Tag“ ist das eine VLAN, das ein Gerät ohne eigene Ei
 
 **Netzplan:** auf der Karte oben umschalten. Damit er vom Internet aus zeichnet, lege ein Gerät mit der Geräteart „Internetanschluss“ an und
 verbinde es mit Modem oder Router.
+- **Verbinden mit der Maus:** Fahr über ein Gerät und zieh vom Punkt an seinem rechten Rand eine Linie auf ein anderes. Dann wählst du Kabel oder
+  Beziehung. Ziehst du am Gerät selbst, verschiebst du es. Esc bricht ab.
+- **Rechtsklick** auf ein Gerät, eine Verbindung oder die freie Fläche öffnet ein Menü, auf dem Handy langes Drücken, mit der Tastatur
+  Umschalt+F10. Arten wie „hängt ab von“ zeichnet der Netzplan nicht, sie stehen danach am Eintrag und auf der Karte.
+
+![Menü eines Geräts im Netzplan](bilder/netzplan-menue.jpg)
+
 - Gestrichelt heißt: Es gibt nur die Beziehung „verbunden mit“, der Port ist unbekannt. „Als Kabel eintragen“ macht daraus ein Kabel.
 - VMs und Container sind eingeklappt. Der Pfeil auf der Karte des Hosts zeigt sie.
 - Geräte lassen sich verschieben. „Anordnung speichern“ behält das, „Neu anordnen“ verwirft es.

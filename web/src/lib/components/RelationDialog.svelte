@@ -8,7 +8,7 @@
 	import EntryPicker from './EntryPicker.svelte';
 
 	/** source steht fest; target ist vorgewählt, wenn beide Enden auf der Karte angeklickt wurden. */
-	let { source, target = '', onclose, oncreated }: { source: string; target?: string; onclose: () => void; oncreated: () => void } = $props();
+	let { source, target = '', onclose, oncreated }: { source: string; target?: string; onclose: () => void; oncreated: (type: RelationType) => void } = $props();
 	const uid = $props.id();
 	// svelte-ignore state_referenced_locally
 	let other = $state(target);
@@ -28,7 +28,7 @@
 		const type = kind.replace('<', '') as RelationType;
 		await api.createRelation({ sourceId: inverse ? other : source, targetId: inverse ? source : other, type, note });
 		workspace.notice = m.relation_created();
-		oncreated();
+		oncreated(type);
 	}
 </script>
 

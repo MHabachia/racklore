@@ -23,8 +23,12 @@
 		onlink: (id: string) => void;
 		ontoggle: (id: string) => void;
 		onmove: (id: string, to: Point) => void;
+		/** Fehlen beide, ist der Plan nur ein Bild. Zieht jemand eine Linie von einem Gerät zum anderen. at = Stelle im Fenster. */
+		onconnect?: (from: string, to: string, at: Point) => void;
+		/** Menü für ein Gerät, eine Leitung oder die freie Fläche (beides leer). */
+		onmenu?: (on: { station: string; link: string }, at: Point) => void;
 	}
-	let { plan, positions, look, selected, link, focus, open, onselect, onlink, ontoggle, onmove }: Props = $props();
+	let { plan, positions, look, selected, link, focus, open, onselect, onlink, ontoggle, onmove, onconnect, onmenu }: Props = $props();
 
 	let svg = $state<SVGSVGElement>();
 	let size = $state.raw({ width: 0, height: 0 });
@@ -78,16 +82,47 @@
 	}
 
 	const active = new Map<number, Point>();
+	/** Linie, die gerade gezogen wird. Die Punkte liegen in den Maßen des Plans. */
+	let pull = $state.raw<{ from: string; start: Point; end: Point; target: string } | null>(null);
+	/** Der Rest dieser Berührung ist erledigt: kein Verschieben, kein Klick. */
+	let spent = false;
+	let hold: ReturnType<typeof setTimeout> | undefined;
 	let grab: { id: string; dx: number; dy: number; from: Point; moved: boolean } | null = null;
 	const local = (e: MouseEvent): Point => {
 		const r = svg!.getBoundingClientRect();
 		return { x: e.clientX - r.left, y: e.clientY - r.top };
 	};
+	const world = (p: Point): Point => ({ x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k });
+	const named = (el: Element | null, name: string) => el?.closest(`[data-${name}]`)?.getAttribute(`data-${name}`) ?? '';
+	function stop() {
+		clearTimeout(hold);
+		active.clear();
+		grab = pull = null;
+		spent = true;
+	}
+	function menu(el: Element, at: Point) {
+		if (!onmenu) return;
+		stop();
+		const station = named(el, 'station') || named(el, 'fold');
+		onmenu({ station, link: station ? '' : named(el, 'link') }, at);
+	}
 	function down(e: PointerEvent) {
 		if (e.button) return;
 		const p = local(e);
+		spent = false;
+		clearTimeout(hold);
 		active.set(e.pointerId, p);
 		const target = e.target as Element;
+		if (active.size > 1) pull = null;
+		const from = active.size === 1 ? named(target, 'handle') : '';
+		if (from) {
+			grab = null;
+			pull = { from, start: world(p), end: world(p), target: '' };
+			svg!.setPointerCapture(e.pointerId);
+			return;
+		}
+		// Safari auf dem iPhone meldet langes Drücken nicht als Rechtsklick.
+		if (e.pointerType === 'touch' && active.size === 1) hold = setTimeout(() => menu(target, { x: e.clientX, y: e.clientY }), 550);
 		const id = target.closest('[data-card]')?.getAttribute('data-card') ?? '';
 		const at = positions.get(id);
 		grab = active.size > 1 ? null : { id: at ? id : '', dx: at ? (p.x - view.x) / view.k - at.x : 0, dy: at ? (p.y - view.y) / view.k - at.y : 0, from: p, moved: false };
@@ -96,12 +131,19 @@
 		const before = active.get(e.pointerId);
 		if (!before) return;
 		const p = local(e);
+		if (pull) {
+			const over = named(document.elementFromPoint(e.clientX, e.clientY), 'station');
+			pull = { ...pull, end: world(p), target: over === pull.from ? '' : over };
+			return;
+		}
+		if (spent) return;
 		if (active.size === 2) {
 			const other = [...active].find(([id]) => id !== e.pointerId)![1];
 			const span = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) || 1;
 			zoom(span(p, other) / span(before, other), other);
 		} else if (grab) {
 			if (!grab.moved && Math.hypot(p.x - grab.from.x, p.y - grab.from.y) < 4) return;
+			clearTimeout(hold);
 			if (!grab.moved) svg!.setPointerCapture(e.pointerId); // erst jetzt, sonst verlöre die Karte ihren Klick
 			grab.moved = true;
 			if (grab.id) onmove(grab.id, { x: Math.round((p.x - view.x) / view.k - grab.dx), y: Math.round((p.y - view.y) / view.k - grab.dy) });
@@ -109,8 +151,25 @@
 		}
 		active.set(e.pointerId, p);
 	}
-	const up = (e: PointerEvent) => active.delete(e.pointerId);
+	function up(e: PointerEvent) {
+		clearTimeout(hold);
+		active.delete(e.pointerId);
+		if (!pull) return;
+		const { from, target } = pull;
+		stop();
+		if (target && e.type === 'pointerup') onconnect?.(from, target, { x: e.clientX, y: e.clientY });
+	}
+	function context(e: MouseEvent) {
+		if (!onmenu) return;
+		e.preventDefault();
+		if (pull) return;
+		menu(e.target as Element, { x: e.clientX, y: e.clientY });
+	}
 	function click(e: MouseEvent) {
+		if (spent) {
+			spent = false;
+			return;
+		}
 		const dragged = grab?.moved;
 		grab = null;
 		if (dragged) return;
@@ -125,6 +184,13 @@
 		else onselect('');
 	}
 	function key(e: KeyboardEvent) {
+		if (onmenu && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
+			e.preventDefault();
+			const el = e.target as Element;
+			const box = el.getBoundingClientRect();
+			menu(el, el === svg ? { x: box.left + 20, y: box.top + 20 } : { x: box.left + 20, y: box.bottom });
+			return;
+		}
 		if (e.key !== 'Enter' && e.key !== ' ') return;
 		const el = e.target as Element;
 		const fold = el.getAttribute('data-fold');
@@ -158,8 +224,10 @@
 	const letters = (px: number, per: number) => Math.floor(px / per);
 </script>
 
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && pull) stop(); }} />
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-<svg bind:this={svg} {@attach mount} class="plan" role="group" aria-label={m.plan_label()} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclick={click} onkeydown={key}>
+<svg bind:this={svg} {@attach mount} class={['plan', { pulling: pull }]} role="group" aria-label={m.plan_label()} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclick={click} oncontextmenu={context} onkeydown={key}>
 	<g data-world transform="translate({view.x} {view.y}) scale({view.k})">
 		{#each drawn as w (w.link.id)}
 			{const l = $derived(look(w.link))}
@@ -173,21 +241,23 @@
 			{const p = $derived(positions.get(c.station.id)!)}
 			{const s = $derived(c.station)}
 			<g transform="translate({p.x} {p.y})" data-card={s.id} opacity={faded(s.id) && !c.guests.some((g) => !faded(g.station.id)) ? 0.3 : 1}>
-				<g class={['card', { on: s.id === selected }]} role="button" tabindex="0" data-station={s.id} aria-pressed={s.id === selected} aria-label="{s.title}, {stationKind(s)}">
+				<g class={['card', { on: s.id === selected, from: s.id === pull?.from, target: s.id === pull?.target }]} role="button" tabindex="0" data-station={s.id} aria-pressed={s.id === selected} aria-label="{s.title}, {stationKind(s)}">
 					<title>{s.title}</title>
 					<rect width={CARD.width} height={c.height} rx="9" />
 					<g transform="translate(11 14)"><TypeIcon name={workspace.icon(s)} svg /></g>
 					<text x="38" y="20" class="name">{clip(s.title, letters(CARD.width - 60, 7.3))}</text>
 					<text x="38" y="35" class="kind">{clip(stationKind(s), letters(CARD.width - 44, 5.8))}</text>
 					<g transform="translate({CARD.width - 19} 10)"><Led status={s.status} svg /></g>
+					{#if onconnect && s.canEdit}{@render handle(s.id, CARD.width, CARD.height / 2)}{/if}
 				</g>
 				{#each c.guests as g, i (g.station.id)}
-					<g class={['guest', { on: g.station.id === selected }]} transform="translate(0 {CARD.height + i * CARD.guest})" role="button" tabindex="0" data-station={g.station.id} aria-pressed={g.station.id === selected} aria-label="{g.station.title}, {stationKind(g.station)}" opacity={faded(g.station.id) ? 0.4 : 1}>
+					<g class={['guest', { on: g.station.id === selected, from: g.station.id === pull?.from, target: g.station.id === pull?.target }]} transform="translate(0 {CARD.height + i * CARD.guest})" role="button" tabindex="0" data-station={g.station.id} aria-pressed={g.station.id === selected} aria-label="{g.station.title}, {stationKind(g.station)}" opacity={faded(g.station.id) ? 0.4 : 1}>
 						<title>{g.station.title}</title>
 						<rect x="5" y="1" width={CARD.width - 10} height={CARD.guest - 2} rx="5" />
 						<g transform="translate({12 + Math.min(g.depth, 3) * 12} 5)"><TypeIcon name={workspace.icon(g.station)} size={14} svg /></g>
 						<text x={31 + Math.min(g.depth, 3) * 12} y="16">{clip(g.station.title, letters(CARD.width - 56 - Math.min(g.depth, 3) * 12, 6.4))}</text>
 						<g transform="translate({CARD.width - 19} 6)"><Led status={g.station.status} svg /></g>
+						{#if onconnect && g.station.canEdit}{@render handle(g.station.id, CARD.width, CARD.guest / 2)}{/if}
 					</g>
 				{/each}
 				{#if c.folded || (open.has(s.id) && c.guests.length)}
@@ -205,8 +275,13 @@
 				{#if text}<text class="ports" x={w.label.x} y={w.label.y - 4}>{clip(text, 26)}</text>{/if}
 			{/each}
 		{/if}
+		{#if pull}<path class="pull" data-hit d="M{pull.start.x} {pull.start.y}L{pull.end.x} {pull.end.y}" />{/if}
 	</g>
 </svg>
+
+{#snippet handle(id: string, x: number, y: number)}
+	<g class="handle" data-hit data-handle={id} transform="translate({x} {y})" aria-hidden="true"><circle class="reach" r="13" /><circle r="6" /><path d="M-3 0h6M0-3v6" /></g>
+{/snippet}
 
 <style>
 	.plan { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
@@ -229,5 +304,14 @@
 	:is(.card, .guest, .fold):focus-visible > rect { stroke: var(--accent); stroke-width: 3; }
 	.fold { color: var(--muted); }
 	.fold text { fill: var(--muted); font-size: 11.5px; }
+	.handle { opacity: 0; cursor: crosshair; }
+	:is(.card, .guest):hover > .handle, :is(.card, .guest).on > .handle, .from > .handle { opacity: 1; }
+	.handle circle { fill: var(--accent); }
+	.handle .reach { fill: transparent; }
+	.handle path { stroke: var(--bg); stroke-width: 1.6; stroke-linecap: round; }
+	.pull { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 4; pointer-events: none; }
+	.pulling, .pulling * { cursor: crosshair; }
+	.pulling :is(.card, .guest):not(.from) > rect { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; }
+	.pulling .target.target > rect { fill: var(--raised); stroke-width: 3; stroke-dasharray: none; }
 	.ports { stroke: var(--bg); stroke-width: 4; paint-order: stroke; font-size: 11.5px; font-weight: 600; text-anchor: middle; }
 </style>

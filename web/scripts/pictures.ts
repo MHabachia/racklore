@@ -101,6 +101,10 @@ await shoot('karte', '/map', async (p) => {
 	await p.waitForTimeout(3000); // bis die Anordnung zur Ruhe kommt
 });
 await shoot('netzplan', `/map/plan?entry=${node('nas-01').id}`, (p) => p.getByRole('heading', { name: 'Weg vom Internet' }));
+await shoot('netzplan-menue', '/map/plan', async (p) => {
+	await p.getByRole('button', { name: /^sw-core,/ }).click({ button: 'right' });
+	await expect(p.getByRole('menu')).toBeVisible();
+});
 await shoot('startreihenfolge', '/boot-order', (p) => p.getByRole('heading', { name: 'VMs und LXCs' }));
 await shoot('kabel', entry('sw-core'), async (p) => {
 	await p.getByRole('tab', { name: 'Beziehungen' }).click();
