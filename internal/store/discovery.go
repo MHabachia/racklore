@@ -203,9 +203,10 @@ func (t *tx) RelationKeys() (map[relation.Relation]string, error) {
 
 func (t *tx) AutoRelations() ([]discovery.AutoRelation, error) {
 	return collect(t, func(r *sql.Rows) (a discovery.AutoRelation, err error) {
-		err = r.Scan(&a.Source, &a.Target, &a.Type, &a.Origin, &a.RelationID)
+		err = r.Scan(&a.Source, &a.Target, &a.Type, &a.Origin, &a.RelationID, &a.Note)
 		return a, err
-	}, "SELECT source_node, target_node, type, origin, COALESCE(relation_id, '') FROM discovery_relations")
+	}, `SELECT d.source_node, d.target_node, d.type, d.origin, COALESCE(d.relation_id, ''), COALESCE(r.note, '')
+		FROM discovery_relations d LEFT JOIN relations r ON r.id = d.relation_id`)
 }
 
 func (t *tx) SaveAutoRelation(a discovery.AutoRelation) error {

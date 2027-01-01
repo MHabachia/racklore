@@ -1211,6 +1211,7 @@
   "source_hint_agent_denied": "Bei {count} VMs darf das Token die IP-Adresse nicht lesen (VM.GuestAgent.Audit).",
   "source_hint_guest_unreadable": "{count} VMs oder Container ließen sich nicht vollständig lesen.",
   "source_hint_uplink_unreadable": "Bei {count} Geräten ist unklar, woran sie hängen.",
+  "source_hint_mesh_unreadable": "Die FRITZ!Box hat nicht mitgeteilt, woran die Geräte hängen. Neue Beziehungen entstehen deshalb nicht.",
   "source_hint_networks_denied": "Netze fehlen, dem Schlüssel fehlt das Recht „Status: Interfaces“.",
   "source_hint_names_denied": "Namen fehlen: Dem Schlüssel fehlt das Recht für den gewählten DHCP-Dienst, oder der Dienst ist nicht der richtige.",
   "invalid_https_required": "Nötig ist https, sonst ginge das Token unverschlüsselt durchs Netz.",

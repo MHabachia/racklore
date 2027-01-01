@@ -4,7 +4,7 @@ Racklore liest Proxmox VE, UniFi, Docker, OPNsense und die FRITZ!Box und schläg
 Funden machst, steht im [Handbuch](handbuch.md#automatisch-gefunden).
 
 > [!NOTE]
-> Docker und FRITZ!Box sind mit echten Geräten getestet. Proxmox, UniFi und OPNsense liefen bisher nur gegen nachgestellte Server. Rückmeldungen sind willkommen.
+> Docker und die Geräteliste der FRITZ!Box sind mit echten Geräten getestet, die Beziehungen der FRITZ!Box noch nicht. Proxmox, UniFi und OPNsense liefen bisher nur gegen nachgestellte Server. Rückmeldungen sind willkommen.
 
 ## Vorher: Netz freigeben
 Racklore erreicht interne Adressen nur, wenn du sie erlaubst. Trage die Netze deiner Quellen in die Datei `racklore.env` neben der
@@ -104,14 +104,18 @@ Den Fingerabdruck vergleichst du mit dem, den dein Browser für dieselbe Adresse
 wird nicht gelesen.
 
 ## FRITZ!Box
-Nötig ist FRITZ!OS 7 oder neuer. Racklore liest die Liste der verbundenen Geräte über die Schnittstelle TR-064.
+Nötig ist FRITZ!OS 7 oder neuer. Racklore liest über die Schnittstelle TR-064, welche Geräte verbunden sind und woran sie hängen.
 
 1. Erlaube in der Box den Zugriff für Anwendungen, in den Netzwerkeinstellungen des Heimnetzes.
 2. Lege einen eigenen Benutzer nur für Racklore an. Laut Hersteller genügt für die Geräteliste das Recht für Anrufe oder das für die Einstellungen
    der Box. Nimm das erste: Mit dem zweiten könnte ein Dieb die Box umstellen.
 3. Adresse ist die der Box, zum Beispiel `https://192.168.178.1`. Den Port 49443 ergänzt Racklore, unverschlüsselt verbindet es sich nie.
 4. Vergleiche den Fingerabdruck mit dem, den dein Browser für `https://<Adresse der Box>:49443/tr64desc.xml` zeigt.
-5. Wähle, welche verbundenen Geräte erscheinen. „Nur per Kabel“ ist vorausgewählt.
+5. Wähle, welche verbundenen Geräte erscheinen. „Nur per Kabel“ ist vorausgewählt. Repeater und weitere FRITZ!Boxen im Mesh erscheinen immer.
+
+**Beziehungen:** Zwischen übernommenen Geräten entsteht „verbunden mit“, zur Box oder zum Repeater, mit der Art des Anschlusses als Notiz, zum
+Beispiel „LAN 2“ oder „WLAN“. Auch die Box selbst muss dafür übernommen sein. Einen einfachen Switch dazwischen sieht die Box nicht: Alles dahinter
+erscheint direkt an ihr. Kennt UniFi den Switch, gilt dessen Angabe.
 
 Gäste und VPN-Zugänge speichert Racklore nie.
 

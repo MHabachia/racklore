@@ -107,6 +107,7 @@ type AutoRelation struct {
 	Type           relation.Type
 	Origin         string // Quelle
 	RelationID     string // leer: von jemandem entfernt
+	Note           string // an der Beziehung, nur beim Lesen gefüllt
 }
 
 type Tx interface {

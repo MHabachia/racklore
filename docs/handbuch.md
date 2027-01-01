@@ -110,7 +110,8 @@ Beides ist Administratoren vorbehalten. Einrichtung: [Quellen einrichten](erkenn
   Status fasst Racklore nach dem Übernehmen nicht mehr an.
 - **Abweichungen** zeigen, wo dein Wert und der gefundene auseinandergehen. „Wert übernehmen“ nimmt den gefundenen.
 - **Beziehungen** aus den Quellen tragen den Zusatz „automatisch“. Löschst du eine, kommt sie nicht wieder. Hast du selbst einen anderen Host bei
-  „läuft auf“ eingetragen, gilt deiner, und der Widerspruch steht auf der Seite.
+  „läuft auf“ eingetragen, gilt deiner, und der Widerspruch steht auf der Seite. Bei „verbunden mit“ nennt die Notiz, ob ein Gerät per LAN oder WLAN
+  angeschlossen ist, soweit UniFi oder die FRITZ!Box es wissen. Schreibst du selbst etwas hinein, bleibt es stehen.
 - **Nicht mehr gefunden:** Verschwindet etwas aus allen Quellen, wird es genannt, aber nie gelöscht. Ein gescheiterter Scan zählt nicht.
 - **Lösen:** Rechts am Eintrag steht „Automatisch erkannt“. Im Menü dort trennst du ihn von den Quellen; er bleibt, wie er ist.
 

@@ -20,6 +20,7 @@ const (
 	fritzUser     = "racklore"
 	fritzPassword = "Käse & Brot "
 	fritzSession  = "/devicehostlist.lua?sid=0123456789abcdef"
+	fritzMesh     = "/meshlist.lua?sid=0123456789abcdef"
 )
 
 type fakeFritz struct {
@@ -27,6 +28,7 @@ type fakeFritz struct {
 	version string
 	hosts   string
 	path    string
+	mesh    string // leer: Die Box kennt die Liste nicht
 	allowed bool
 }
 
@@ -34,9 +36,21 @@ func fritzHost(name, mac, ip, link, extra string) string {
 	return fmt.Sprintf(`<Item><IPAddress>%s</IPAddress><MACAddress>%s</MACAddress><Active>1</Active><HostName>%s</HostName><InterfaceType>%s</InterfaceType>%s</Item>`, ip, mac, name, link, extra)
 }
 
+// meshOf: Ein Repeater hängt per Powerline an der Box, der Laptop per WLAN am Repeater, das NAS wie angegeben.
+func meshOf(nas, port string) string {
+	return fmt.Sprintf(`{"schema_version":"8.7","nodes":[
+		{"uid":"n-1","device_model":"FRITZ!Box 7590","device_mac_address":"DC:15:C8:00:00:00","is_meshed":true,"mesh_role":"master","node_interfaces":[
+			{"uid":"ni-1","name":%[2]q,"type":"LAN","mac_address":"DC:15:C8:00:00:00","node_links":[{"uid":"nl-1","type":"LAN","state":"CONNECTED","node_1_uid":"n-1","node_2_uid":"n-2","node_interface_1_uid":"ni-1","node_interface_2_uid":"ni-2"}]}]},
+		{"uid":"n-2","device_name":%[1]q,"device_mac_address":"00:11:32:00:00:09","is_meshed":false,"mesh_role":"unknown","node_interfaces":[]},
+		{"uid":"n-3","device_model":"FRITZ!Repeater 3000","device_mac_address":"DC:15:C8:00:00:01","is_meshed":true,"mesh_role":"slave","node_interfaces":[
+			{"uid":"ni-3","name":"PLC","type":"PLC","mac_address":"DC:15:C8:00:00:01","node_links":[{"uid":"nl-2","type":"PLC","state":"CONNECTED","node_1_uid":"n-1","node_2_uid":"n-3","node_interface_1_uid":"ni-9","node_interface_2_uid":"ni-3"}]},
+			{"uid":"ni-4","name":"AP:5G:0","type":"WLAN","mac_address":"DC:15:C8:00:00:02","node_links":[{"uid":"nl-3","type":"WLAN","state":"CONNECTED","node_1_uid":"n-3","node_2_uid":"n-4","node_interface_1_uid":"ni-4","node_interface_2_uid":"ni-5"}]}]},
+		{"uid":"n-4","device_mac_address":"3C:22:FB:00:00:02","is_meshed":false,"mesh_role":"unknown","node_interfaces":[]}]}`, nas, port)
+}
+
 // fritz verhält sich wie TR-064: Anmeldung mit HTTP-Digest, danach ein Pfad mit Sitzung zur Geräteliste.
 func fritz(t *testing.T) *fakeFritz {
-	f := &fakeFritz{version: "154.08.02", path: fritzSession, allowed: true, hosts: fritzHost("nas", "00:11:32:00:00:09", "10.0.0.9", "Ethernet", "<X_AVM-DE_Port>2</X_AVM-DE_Port>") +
+	f := &fakeFritz{version: "154.08.02", path: fritzSession, mesh: meshOf("nas", "LAN:2"), allowed: true, hosts: fritzHost("nas", "00:11:32:00:00:09", "10.0.0.9", "Ethernet", "<X_AVM-DE_Port>2</X_AVM-DE_Port>") +
 		fritzHost("repeater", "DC:15:C8:00:00:01", "10.0.0.7", "HomePlug", "<X_AVM-DE_Model>FRITZ!Repeater 3000</X_AVM-DE_Model>") +
 		fritzHost("laptop", "3C:22:FB:00:00:02", "10.0.0.51", "802.11", "") +
 		fritzHost("handy", "DA:A1:19:00:00:03", "10.0.0.52", "802.11", "") +
@@ -62,7 +76,11 @@ func fritz(t *testing.T) *fakeFritz {
 				<modelName>FRITZ!Box 7590</modelName><systemVersion><Display>%s</Display></systemVersion><deviceList><device><modelName>LANDevice</modelName></device></deviceList></device></root>`, f.version)
 		case "POST /upnp/control/hosts":
 			body, _ := io.ReadAll(r.Body)
-			if action := `urn:dslforum-org:service:Hosts:1#X_AVM-DE_GetHostListPath`; r.Header.Get("SOAPAction") != `"`+action+`"` || !strings.Contains(string(body), "<u:X_AVM-DE_GetHostListPath ") {
+			list := "Host"
+			if strings.Contains(r.Header.Get("SOAPAction"), "GetMesh") {
+				list = "Mesh"
+			}
+			if action := `urn:dslforum-org:service:Hosts:1#X_AVM-DE_Get` + list + `ListPath`; r.Header.Get("SOAPAction") != `"`+action+`"` || !strings.Contains(string(body), "<u:X_AVM-DE_Get"+list+"ListPath ") {
 				t.Errorf("aufruf: %s %s", r.Header.Get("SOAPAction"), body)
 			}
 			a := r.Header.Get("Authorization")
@@ -77,8 +95,14 @@ func fritz(t *testing.T) *fakeFritz {
 				io.WriteString(w, `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><detail><UPnPError><errorCode>606</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>`)
 				return
 			}
-			fmt.Fprintf(w, `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:X_AVM-DE_GetHostListPathResponse xmlns:u="urn:dslforum-org:service:Hosts:1">
-				<NewX_AVM-DE_HostListPath>%s</NewX_AVM-DE_HostListPath></u:X_AVM-DE_GetHostListPathResponse></s:Body></s:Envelope>`, f.path)
+			fmt.Fprintf(w, `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:X_AVM-DE_Get%[1]sListPathResponse xmlns:u="urn:dslforum-org:service:Hosts:1">
+				<NewX_AVM-DE_%[1]sListPath>%[2]s</NewX_AVM-DE_%[1]sListPath></u:X_AVM-DE_Get%[1]sListPathResponse></s:Body></s:Envelope>`, list, map[string]string{"Host": f.path, "Mesh": fritzMesh}[list])
+		case "GET " + fritzMesh:
+			if f.mesh == "" {
+				http.NotFound(w, r)
+				return
+			}
+			io.WriteString(w, f.mesh)
 		case "GET " + fritzSession:
 			if r.Header.Get("Authorization") != "" {
 				t.Error("anmeldung an der geräteliste")
@@ -294,5 +318,82 @@ func TestRoutersMergeWithOthers(t *testing.T) {
 	}
 	if issues := c.do("GET", "/discoveries", nil, 200)["issues"].([]any); len(issues) != 0 {
 		t.Errorf("widersprüche: %v", issues)
+	}
+}
+
+// notesOf liefert die Verbindungen als "a - b: Notiz", die Namen sortiert.
+func notesOf(c *client) []string {
+	c.Helper()
+	g, names, out := c.do("GET", "/graph", nil, 200), map[any]string{}, []string{}
+	for _, n := range g["nodes"].([]any) {
+		names[n.(map[string]any)["id"]] = n.(map[string]any)["title"].(string)
+	}
+	for _, e := range g["relations"].([]any) {
+		if r := e.(map[string]any); r["type"] == "connected_to" {
+			ends := []string{names[r["sourceId"]], names[r["targetId"]]}
+			slices.Sort(ends)
+			out = append(out, fmt.Sprintf("%s - %s: %v", ends[0], ends[1], r["note"]))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestFritzboxRelations(t *testing.T) {
+	c := finderClient(t)
+	f := fritz(t)
+	set := func(change func()) { f.mu.Lock(); defer f.mu.Unlock(); change() }
+	id := c.addSource(f.source(map[string]any{"clients": "all"}))
+	got := c.proposals()
+	if got["repeater"]["deviceType"] != "access_point" {
+		t.Errorf("repeater: %v", got["repeater"])
+	}
+	c.accept(got["FRITZ!Box 7590"], got["nas"], got["repeater"], got["laptop"])
+	want := []string{"FRITZ!Box 7590 - nas: LAN 2", "FRITZ!Box 7590 - repeater: Powerline", "laptop - repeater: WLAN"}
+	if got := notesOf(c); !slices.Equal(got, want) {
+		t.Fatalf("beziehungen: %v", got)
+	}
+
+	// Fällt die Liste aus, bleibt alles stehen und die Quelle sagt es.
+	set(func() { f.mesh = "" })
+	if s := c.scan(id); s["error"] != "" || !strings.Contains(fmt.Sprint(s["hints"]), "mesh_unreadable") {
+		t.Errorf("hinweis: %v", s)
+	}
+	if got := notesOf(c); !slices.Equal(got, want) {
+		t.Errorf("nach ausfall: %v", got)
+	}
+
+	// Ein anderer Anschluss wird nachgetragen, eine eigene Notiz bleibt.
+	set(func() { f.mesh = meshOf("nas", "LAN:3") })
+	c.scan(id)
+	if got := notesOf(c); got[0] != "FRITZ!Box 7590 - nas: LAN 3" {
+		t.Errorf("umgesteckt: %v", got)
+	}
+	for _, e := range c.do("GET", "/graph", nil, 200)["relations"].([]any) {
+		if r := e.(map[string]any); r["note"] == "LAN 3" {
+			c.do("PATCH", "/relations/"+r["id"].(string), map[string]any{"note": "Dose im Flur"}, 204)
+		}
+	}
+	set(func() { f.mesh = meshOf("nas", "LAN:4") })
+	c.scan(id)
+	if got := notesOf(c); got[0] != "FRITZ!Box 7590 - nas: Dose im Flur" {
+		t.Errorf("eigene notiz: %v", got)
+	}
+}
+
+// UniFi kennt den Switch, an dem das NAS steckt. Die FRITZ!Box dahinter sieht ihn nicht.
+func TestUnifiBeatsFritzbox(t *testing.T) {
+	c := finderClient(t)
+	f, uni := fritz(t), unifi(t)
+	c.addSource(f.source(nil))
+	c.addSource(source("unifi", uni.URL, map[string]any{"token": unifiKey, "fingerprints": []string{uni.fingerprint()}}))
+	got := c.proposals()
+	nas := got["Synology NAS"]
+	if nas == nil {
+		t.Fatalf("gefunden: %v", keys(got))
+	}
+	c.accept(got["FRITZ!Box 7590"], nas, got["Switch Keller"])
+	if got := notesOf(c); !slices.Equal(got, []string{"Switch Keller - Synology NAS: LAN"}) {
+		t.Errorf("beziehungen: %v", got)
 	}
 }

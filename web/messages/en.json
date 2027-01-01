@@ -1211,6 +1211,7 @@
   "source_hint_agent_denied": "For {count} VMs the token may not read the IP address (VM.GuestAgent.Audit).",
   "source_hint_guest_unreadable": "{count} VMs or containers could not be read completely.",
   "source_hint_uplink_unreadable": "For {count} devices it is unclear what they are connected to.",
+  "source_hint_mesh_unreadable": "The FRITZ!Box did not report what the devices are connected to, so no new relations are created.",
   "source_hint_networks_denied": "Networks are missing, the key lacks the “Status: Interfaces” privilege.",
   "source_hint_names_denied": "Names are missing: the key lacks the privilege for the selected DHCP service, or it is not the right service.",
   "invalid_https_required": "https is required, otherwise the token would travel unencrypted.",

@@ -13,6 +13,8 @@ Die erste stabile Version. **Das Datenbankschema ändert sich (13):** Zurück zu
 
 ### Neu
 - **Gewollte Konflikte ausblenden:** am Eintrag und unter „Prüfungen“. Kommt ein weiteres Gerät dazu, erscheint der Konflikt wieder.
+- **Beziehungen aus der FRITZ!Box:** Racklore trägt ein, an welcher Box oder welchem Repeater ein Gerät hängt. Repeater erscheinen auch ohne WLAN-Geräte.
+- **LAN oder WLAN** steht als Notiz an automatischen Beziehungen aus UniFi und FRITZ!Box.
 - **API-Tokens beim Passwortwechsel widerrufen,** auf Wunsch gleich mit
 - Images mit den Tags `1`, `1.1` und `latest`
 - API: `PUT` und `DELETE /conflicts/{key}/dismissal`, `GET /conflicts?dismissed=true`, `revokeTokens` bei `POST /me/password`
@@ -24,7 +26,8 @@ Die erste stabile Version. **Das Datenbankschema ändert sich (13):** Zurück zu
 - Die Basis-Images sind über Prüfsummen festgelegt.
 
 ### Bekannte Grenzen
-- Proxmox, UniFi und OPNsense sind nur gegen nachgestellte Server geprüft, Docker und FRITZ!Box mit echten Geräten.
+- Proxmox, UniFi, OPNsense und die Beziehungen der FRITZ!Box sind nur gegen nachgestellte Server geprüft, Docker und die Geräteliste der
+  FRITZ!Box mit echten Geräten.
 - Eine unabhängige Sicherheitsprüfung gab es nicht.
 
 ## [0.1.0-beta.12] – 2027-01-01

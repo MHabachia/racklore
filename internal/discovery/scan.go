@@ -374,16 +374,31 @@ func desired(st state) (out map[edge]AutoRelation, notes map[edge]string) {
 			guests[i.NodeID] = true
 		}
 	}
+	// target ist das übernommene Gerät am anderen Ende, sonst nil.
+	target := func(i *Item, l Link) *Item {
+		to := index[i.SourceID+"|"+l.Ref]
+		if to == nil || to.NodeID == "" || to.NodeID == i.NodeID {
+			return nil
+		}
+		if _, ok := st.entries[to.NodeID]; !ok {
+			return nil
+		}
+		return to
+	}
+	// Die FRITZ!Box sieht fremde Switches nicht und hängt alles dahinter an sich selbst. UniFi kennt den Switch.
+	placed := map[string]bool{}
+	for _, i := range st.items {
+		if i.SourceKind == KindUnifi && slices.ContainsFunc(i.Links, func(l Link) bool { return l.Type == relation.ConnectedTo && target(i, l) != nil }) {
+			placed[i.NodeID] = true
+		}
+	}
 	for _, i := range st.items {
 		if _, ok := st.entries[i.NodeID]; !ok {
 			continue
 		}
 		for _, l := range i.Links {
-			to := index[i.SourceID+"|"+l.Ref]
-			if to == nil || to.NodeID == "" || to.NodeID == i.NodeID {
-				continue
-			}
-			if _, ok := st.entries[to.NodeID]; !ok {
+			to := target(i, l)
+			if to == nil || i.SourceKind == KindFritz && l.Type == relation.ConnectedTo && placed[i.NodeID] {
 				continue
 			}
 			// UniFi sieht auch VMs am Switch. Verbunden ist aber der Host, auf dem sie laufen.
@@ -426,6 +441,17 @@ func contradicted(wanted map[edge]AutoRelation, auto []AutoRelation, existing ma
 	return out
 }
 
+// refreshNote ergänzt, wie ein Gerät angeschlossen ist. Was jemand selbst geschrieben hat, bleibt.
+func (s *Service) refreshNote(ctx context.Context, a AutoRelation, note string) error {
+	if a.RelationID == "" || a.Type != relation.ConnectedTo || note == "" || note == a.Note || a.Note != "" && !viaNote.MatchString(a.Note) {
+		return nil
+	}
+	if err := s.relations.SetNote(ctx, system, a.RelationID, note); err != nil && !errors.Is(err, problem.ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
 // syncRelations legt fehlende Beziehungen an und entfernt überholte, soweit sie von der Erkennung stammen.
 func (s *Service) syncRelations(ctx context.Context, st state) error {
 	var auto []AutoRelation
@@ -446,6 +472,9 @@ func (s *Service) syncRelations(ctx context.Context, st state) error {
 		e := edge{a.Source, a.Target, a.Type}
 		known[e] = true
 		if _, ok := wantedEdges[e]; ok {
+			if err := s.refreshNote(ctx, a, notes[e]); err != nil {
+				return err
+			}
 			continue
 		}
 		if _, ok := st.entries[a.Source]; !ok {

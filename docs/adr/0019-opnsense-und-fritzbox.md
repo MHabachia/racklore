@@ -23,4 +23,4 @@ Namen, und ihre Zugänge sind heikel.
 ## Folgen und Offenes
 - Zurück zu Beta 10 geht es nur über ein Backup.
 - Die Antworten von OPNsense stammen aus dem Quelltext von 26.7.11, die der FRITZ!Box aus der Dokumentation des Herstellers. An einer echten FRITZ!Box ließ sich die Geräteliste am 2027-01-01 vollständig abrufen, allerdings mit einem Administratorkonto. Ob das Recht für Anrufe genügt, ist dort noch nicht geprüft. Für OPNsense fehlt ein solcher Test.
-- Welcher LAN-Port zu einem Gerät gehört, meldet die FRITZ!Box. Racklore nutzt es nicht, denn dahinter kann ein Switch hängen.
+- Woran ein Gerät hängt, stand zunächst nicht in Racklore. Das ergänzt [ADR 0022](0022-beziehungen-aus-der-fritzbox.md).

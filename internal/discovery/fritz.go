@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/xml"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -21,9 +22,10 @@ const (
 	fritzPort     = "49443" // TR-064 über HTTPS
 	fritzMinMajor = 7
 	fritzHosts    = "/upnp/control/hosts"
-	fritzList     = "urn:dslforum-org:service:Hosts:1#X_AVM-DE_GetHostListPath"
+	fritzService  = "urn:dslforum-org:service:Hosts:1"
 	fritzEnvelope = `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" ` +
-		`s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:X_AVM-DE_GetHostListPath xmlns:u="urn:dslforum-org:service:Hosts:1"/></s:Body></s:Envelope>`
+		`s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:%s xmlns:u="` + fritzService + `"/></s:Body></s:Envelope>`
+	fritzBox = "box" // die abgefragte Box selbst
 )
 
 type fritzHost struct {
@@ -49,7 +51,7 @@ func cleanFritzConfig(in Config, out *Config, bad *problem.Validation) {
 	}
 }
 
-// readFritz liest über TR-064 die Liste der Geräte im Heimnetz.
+// readFritz liest über TR-064 die Liste der Geräte im Heimnetz und woran sie hängen.
 func readFritz(ctx context.Context, c *conn, cfg Config) (*snapshot, error) {
 	var about struct {
 		Name    string `xml:"device>friendlyName"`
@@ -66,7 +68,7 @@ func readFritz(ctx context.Context, c *conn, cfg Config) (*snapshot, error) {
 	if version != "" && major < fritzMinMajor {
 		return nil, errTooOld
 	}
-	path, err := fritzListPath(ctx, c)
+	path, err := fritzPath(ctx, c, "Host")
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +81,7 @@ func readFritz(ctx context.Context, c *conn, cfg Config) (*snapshot, error) {
 	}
 
 	snap := &snapshot{version: version}
-	box := Object{Ref: "box", Kind: "device", Name: about.Model, Online: true,
+	box := Object{Ref: fritzBox, Kind: "device", Name: about.Model, Online: true,
 		Fields: map[string]string{"model": about.Model, entrytype.DeviceTypeKey: "router"}, NICs: []network.Interface{}}
 	if u, err := url.Parse(c.base); err == nil {
 		if ip := privateIP(u.Hostname()); len(ip) > 0 {
@@ -87,12 +89,20 @@ func readFritz(ctx context.Context, c *conn, cfg Config) (*snapshot, error) {
 		}
 	}
 	snap.objects = append(snap.objects, box)
+	// Ältere Boxen ohne Mesh kennen die Liste nicht. Die Geräte zählen auch ohne sie.
+	mesh, meshErr := readFritzMesh(ctx, c)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	own := mesh.box(about.Model)
+	gear := mesh.gear(own)
 	n := newNeighbours()
 	unreadable := 0
 	for _, h := range list.Items {
 		wired := h.Type == "Ethernet" || h.Type == "HomePlug"
 		// Bei getrennten Geräten fehlt die Anschlussart. Gäste und VPN gehören nicht zum Homelab.
-		if h.Active != "1" || h.Guest == "1" || h.VPN == "1" || cfg.Clients == ClientsNone || cfg.Clients == ClientsWired && !wired {
+		wanted := cfg.Clients == ClientsAll || cfg.Clients == ClientsWired && wired || gear[hardware(h.MAC)]
+		if h.Active != "1" || h.Guest == "1" || h.VPN == "1" || !wanted {
 			continue
 		}
 		if !n.add(h.MAC, h.IP, h.Name, h.Model) {
@@ -100,6 +110,11 @@ func readFritz(ctx context.Context, c *conn, cfg Config) (*snapshot, error) {
 		}
 	}
 	snap.hint("unreadable", unreadable)
+	snap.objects[0].Links = mesh.connect(own, n.list)
+	snap.objects[0].Partial = snap.objects[0].Links == nil
+	if meshErr != nil || own == "" {
+		snap.hint("mesh_unreadable", 1)
+	}
 	snap.objects = append(snap.objects, n.list...)
 	return snap, nil
 }
@@ -116,10 +131,13 @@ func fritzVersion(raw string) (version string, major int) {
 	return strconv.Itoa(major) + "." + m[2], major
 }
 
-// fritzListPath fragt, wo die Geräteliste liegt. Der Pfad enthält eine Sitzung und gilt nur kurz.
-func fritzListPath(ctx context.Context, c *conn) (string, error) {
-	header := http.Header{"Content-Type": {`text/xml; charset="utf-8"`}, "Soapaction": {`"` + fritzList + `"`}}
-	first, err := c.send(ctx, http.MethodPost, fritzHosts, fritzEnvelope, header)
+// fritzPath fragt, wo die Liste der Geräte ("Host") oder der Verbindungen ("Mesh") liegt. Der Pfad enthält eine Sitzung
+// und gilt nur kurz.
+func fritzPath(ctx context.Context, c *conn, list string) (string, error) {
+	action := "X_AVM-DE_Get" + list + "ListPath"
+	envelope := fmt.Sprintf(fritzEnvelope, action)
+	header := http.Header{"Content-Type": {`text/xml; charset="utf-8"`}, "Soapaction": {`"` + fritzService + "#" + action + `"`}}
+	first, err := c.send(ctx, http.MethodPost, fritzHosts, envelope, header)
 	if err != nil {
 		return "", err
 	}
@@ -130,7 +148,7 @@ func fritzListPath(ctx context.Context, c *conn) (string, error) {
 			return "", err
 		}
 		header.Set("Authorization", authorization)
-		if answer, err = c.send(ctx, http.MethodPost, fritzHosts, fritzEnvelope, header); err != nil {
+		if answer, err = c.send(ctx, http.MethodPost, fritzHosts, envelope, header); err != nil {
 			return "", err
 		}
 	}
@@ -141,12 +159,13 @@ func fritzListPath(ctx context.Context, c *conn) (string, error) {
 		return "", status{answer.code, fritzHosts}
 	}
 	var out struct {
-		Path string `xml:"Body>X_AVM-DE_GetHostListPathResponse>NewX_AVM-DE_HostListPath"`
+		Host string `xml:"Body>X_AVM-DE_GetHostListPathResponse>NewX_AVM-DE_HostListPath"`
+		Mesh string `xml:"Body>X_AVM-DE_GetMeshListPathResponse>NewX_AVM-DE_MeshListPath"`
 	}
 	if xml.Unmarshal(answer.body, &out) != nil {
 		return "", errFormat
 	}
-	path := strings.TrimSpace(out.Path)
+	path := strings.TrimSpace(out.Host + out.Mesh) // die Antwort enthält nur das Gefragte
 	u, err := url.Parse(path)
 	if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(path, "/") {
 		return "", errFormat

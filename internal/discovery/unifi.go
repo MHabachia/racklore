@@ -156,7 +156,11 @@ func readUnifi(ctx context.Context, c *conn, cfg Config) (*snapshot, error) {
 		o := Object{Ref: "client:" + mac, Kind: "device", Name: cmp.Or(clean(x.Name), mac), Online: true, Loose: true, Away: true,
 			NICs: []network.Interface{{MAC: mac, Addresses: privateIP(x.IP)}}}
 		if x.Uplink != "" {
-			o.Links = []Link{{Type: relation.ConnectedTo, Ref: "device:" + x.Uplink}}
+			via := viaLAN
+			if x.Type == "WIRELESS" {
+				via = viaWLAN
+			}
+			o.Links = []Link{{Type: relation.ConnectedTo, Ref: "device:" + x.Uplink, Note: via}}
 		}
 		snap.objects = append(snap.objects, o)
 	}
