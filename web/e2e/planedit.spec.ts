@@ -140,6 +140,8 @@ test('Sammelaktion und mehrere mit einem Gerät verbinden', async ({ page, reque
 	await dialog.getByLabel('Status').selectOption('maintenance');
 	await dialog.getByRole('button', { name: 'Speichern' }).click();
 	await expect.poll(async () => (await topology(request)).stations.filter((s) => ids.includes(s.id)).map((s) => s.status)).toEqual(['maintenance', 'maintenance', 'maintenance']);
+	// Nach dem Speichern hebt die Leiste die Auswahl auf. Erst danach gilt eine neue.
+	await expect(page.getByRole('region', { name: '3 ausgewählt' })).toHaveCount(0);
 
 	await page.keyboard.press('ControlOrMeta+a');
 	await station(page, names[0]!).click({ button: 'right' });
@@ -172,6 +174,8 @@ test('Gerät im Plan bearbeiten und an einer Stelle neu anlegen', async ({ page,
 	await page.getByLabel('Geräteart').selectOption({ label: 'Router' });
 	await expect.poll(async () => (await topology(request)).stations.find((s) => s.id === ids[0])!.deviceType).toBe('router');
 
+	// Ein Router steht weiter vorn. Erst wenn der Plan das zeigt, stehen die Plätze fest.
+	await expect(page.getByRole('button', { name: `neu-${mark}, Router` })).toBeVisible();
 	const before = await places(page, ids);
 	const canvas = (await page.locator('svg.plan').boundingBox())!;
 	const at = { x: canvas.x + canvas.width - 120, y: canvas.y + 30 };
