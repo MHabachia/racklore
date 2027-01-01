@@ -1,0 +1,50 @@
+# Racklore auf einem eigenen Docker-Host.
+# Portainer: als Stack einfügen, Werte unter "Environment variables" setzen.
+# Ohne Portainer: Werte stehen in der Datei .env daneben.
+
+services:
+  racklore:
+    image: ghcr.io/mhabachia/racklore:${RACKLORE_VERSION:-1.1.0}
+    restart: unless-stopped
+    ports:
+      - "${RACKLORE_BIND:-0.0.0.0}:${RACKLORE_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+    environment:
+      RACKLORE_BASE_URL: ${RACKLORE_BASE_URL:-}
+      RACKLORE_TRUSTED_PROXIES: ${RACKLORE_TRUSTED_PROXIES:-}
+      RACKLORE_OUTBOUND_ALLOW: ${RACKLORE_OUTBOUND_ALLOW:-}
+      RACKLORE_PASSWORD_MANAGER_URL: ${RACKLORE_PASSWORD_MANAGER_URL:-}
+      RACKLORE_MAX_UPLOAD: ${RACKLORE_MAX_UPLOAD:-250MB}
+      RACKLORE_BACKUP_EVERY: ${RACKLORE_BACKUP_EVERY:-24h}
+      RACKLORE_BACKUP_KEEP: ${RACKLORE_BACKUP_KEEP:-7}
+      RACKLORE_BACKUP_DIR: ${RACKLORE_BACKUP_DIR:-/data/backups}
+      RACKLORE_REVIEW_DAYS: ${RACKLORE_REVIEW_DAYS:-180}
+      RACKLORE_TRASH_DAYS: ${RACKLORE_TRASH_DAYS:-0}
+      RACKLORE_AUDIT_DAYS: ${RACKLORE_AUDIT_DAYS:-365}
+      RACKLORE_SESSION_TTL: ${RACKLORE_SESSION_TTL:-720h}
+      RACKLORE_LOG_LEVEL: ${RACKLORE_LOG_LEVEL:-info}
+      RACKLORE_DATABASE_URL: ${RACKLORE_DATABASE_URL:-}
+      RACKLORE_S3_ENDPOINT: ${RACKLORE_S3_ENDPOINT:-}
+      RACKLORE_S3_BUCKET: ${RACKLORE_S3_BUCKET:-}
+      RACKLORE_S3_ACCESS_KEY: ${RACKLORE_S3_ACCESS_KEY:-}
+      RACKLORE_S3_SECRET_KEY: ${RACKLORE_S3_SECRET_KEY:-}
+      RACKLORE_S3_REGION: ${RACKLORE_S3_REGION:-us-east-1}
+      RACKLORE_OIDC_ISSUER: ${RACKLORE_OIDC_ISSUER:-}
+      RACKLORE_OIDC_CLIENT_ID: ${RACKLORE_OIDC_CLIENT_ID:-}
+      RACKLORE_OIDC_CLIENT_SECRET: ${RACKLORE_OIDC_CLIENT_SECRET:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  # Datenbank, Dateien und Schlüssel
+  data:

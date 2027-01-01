@@ -1,0 +1,11 @@
+node_modules/
+web/.svelte-kit/
+web/src/lib/paraglide/
+web/project.inlang/cache/
+web/test-results/
+web/build/*
+!web/build/.gitkeep
+/data/
+.env
+.DS_Store
+racklore.env

@@ -1,0 +1,236 @@
+:root {
+	--sans: 'IBM Plex Sans Variable', system-ui, sans-serif;
+	--mono: 'IBM Plex Mono', ui-monospace, monospace;
+	--tape: #f0b429;
+	--tape-ink: #221a04;
+	--radius: 8px;
+	--row: 32px;
+	--top: 56px;
+	color-scheme: dark;
+	/* Flächen gliedern die Seite, Linien nur noch innerhalb von Listen. */
+	--side: #0f1317;
+	--bg: #161b20;
+	--panel: #1e242a;
+	--raised: #2a3239;
+	--pop: #232a31;
+	--select: #2a3239; /* Auswahl auf der Fläche der Navigation */
+	--line: #2c353d;
+	--control: #6d7985;
+	--shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+	--scrim: rgb(6 9 12 / 0.65);
+	--text: #e9edf0;
+	--muted: #a3aeb8;
+	--accent: #f0b429;
+	--ok: #4cc38a;
+	--warn: #ff9f45; /* Orange, damit es sich vom Gelb der Marke abhebt */
+	--bad: #ff7b72;
+	--info: #7db7f0;
+	--off: #98a4b0;
+	/* Eintragstypen nach Gruppe. Grün, Orange und Rot bleiben dem Status vorbehalten. */
+	--type-compute: #7db7f0;
+	--type-net: #b9a0f5;
+	--type-store: #5fc9c9;
+	--type-doc: #e29cc0;
+	/* Beziehungsarten. Grün, Orange und Rot bleiben dem Status vorbehalten. */
+	--rel-runs_on: #dfe5ea;
+	--rel-depends_on: #7db7f0;
+	--rel-reachable_via: #c3a0f5;
+	--rel-connected_to: #8593a1;
+	--rel-backs_up_to: #5fc9c9;
+	--rel-documented_in: #d79bb8;
+	/* Leitungen im Netzplan, je VLAN oder Medium eine. */
+	--wire-1: #7db7f0; --wire-2: #c3a0f5; --wire-3: #5fc9c9; --wire-4: #ef9cc6; --wire-5: #e3cf5f; --wire-6: #9ccc65; --wire-7: #f09a78; --wire-8: #c9b08c;
+}
+:root[data-theme='light'] {
+	color-scheme: light;
+	--side: #e9ecef;
+	--bg: #f7f8f9;
+	--panel: #ffffff;
+	--raised: #e4e8ec;
+	--pop: #ffffff;
+	--select: #ffffff;
+	--line: #dde2e6;
+	--control: #7b8691;
+	--shadow: 0 12px 32px rgb(27 33 39 / 0.18);
+	--scrim: rgb(27 33 39 / 0.45);
+	--text: #1a2025;
+	--muted: #4f5b66;
+	--accent: #7a5200;
+	--ok: #14753f;
+	--warn: #a34a00;
+	--bad: #b3261e;
+	--info: #1b5fa8;
+	--off: #5c6873;
+	--type-compute: #1b5fa8;
+	--type-net: #6b3fb5;
+	--type-store: #0c6d6d;
+	--type-doc: #9b3b6b;
+	--rel-runs_on: #2b343d;
+	--rel-depends_on: #1b5fa8;
+	--rel-reachable_via: #6b3fb5;
+	--rel-connected_to: #74808c;
+	--rel-backs_up_to: #0c6d6d;
+	--rel-documented_in: #9b3b6b;
+	--wire-1: #1b5fa8; --wire-2: #6b3fb5; --wire-3: #0c7a7a; --wire-4: #b03079; --wire-5: #7d6400; --wire-6: #47700f; --wire-7: #ab4418; --wire-8: #75593a;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, .root { height: 100%; }
+body {
+	margin: 0;
+	background: var(--side);
+	color: var(--text);
+	font: 400 14px/1.45 var(--sans);
+}
+h1, h2, h3, p, ul, dl, dd { margin: 0; }
+h1, h2, h3 { font-weight: 600; line-height: 1.25; text-wrap: balance; }
+h1 { font-size: 24px; letter-spacing: -0.015em; }
+h2 { font-size: 15.5px; }
+ul { padding: 0; list-style: none; }
+a { color: inherit; }
+code, .mono { font-family: var(--mono); font-size: 0.93em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+button, .button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	min-height: 34px;
+	padding: 0 13px;
+	border: 1px solid transparent;
+	border-radius: var(--radius);
+	background: var(--raised);
+	color: var(--text);
+	font: 500 13.5px var(--sans);
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+}
+button:hover:not(:disabled), .button:hover { background: color-mix(in srgb, var(--raised) 86%, var(--text)); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary, .button.primary { background: var(--tape); color: var(--tape-ink); }
+button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--tape) 88%, white); }
+button.danger { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--bad) 24%, transparent); }
+:is(button, .button):is(.quiet, .icon) { background: transparent; }
+:is(button, .button):is(.quiet, .icon):hover:not(:disabled) { background: var(--raised); }
+:is(button, .button).icon { width: 34px; padding: 0; }
+
+label, .label { display: block; margin-bottom: 3px; color: var(--muted); font-size: 12.5px; }
+input:not([type='checkbox'], [type='radio']), select, textarea {
+	width: 100%;
+	min-width: 0;
+	min-height: 34px;
+	padding: 5px 10px;
+	border: 1px solid var(--control);
+	border-radius: var(--radius);
+	background: var(--bg);
+	color: var(--text);
+	font: 400 14px/1.4 var(--sans);
+}
+input.mono, textarea.mono { font-family: var(--mono); font-size: 13px; }
+input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--bad); }
+input:is([type='checkbox'], [type='radio']) { flex: none; width: 16px; height: 16px; accent-color: var(--accent); }
+.problem { margin-top: 3px; color: var(--bad); font-size: 12.5px; }
+.alert { padding: 10px 14px; border-radius: var(--radius); background: color-mix(in srgb, var(--bad) 14%, var(--bg)); box-shadow: inset 3px 0 var(--bad); color: var(--text); }
+.card { min-width: 0; padding: 18px 20px; border-radius: 12px; background: var(--panel); }
+:root[data-theme='light'] .card { box-shadow: 0 0 0 1px var(--line); }
+.card > h2 { margin-bottom: 10px; }
+.tag { display: inline-block; padding: 1px 9px; border-radius: 10px; background: var(--raised); font-size: 12.5px; text-decoration: none; }
+.muted { color: var(--muted); }
+.stack { display: grid; gap: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions.end { justify-content: flex-end; }
+
+kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); color: var(--muted); font: 500 12px var(--sans); }
+
+.visually-hidden, #svelte-announcer {
+	position: absolute !important;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Vom Server gerenderter Seiteninhalt */
+.prose { max-width: 76ch; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.prose > * + * { margin-top: 0.8em; }
+.prose h1 { font-size: 22px; }
+.prose h2 { font-size: 18px; }
+.prose h3 { font-size: 16px; }
+.prose :is(h1, h2, h3, h4) { margin-top: 1.4em; }
+.prose > :first-child { margin-top: 0; }
+.prose :is(ul, ol) { padding-left: 1.5em; }
+.prose ul { list-style: disc; }
+.prose li:has(> input) { list-style: none; margin-left: -1.4em; }
+.prose a { color: var(--accent); }
+.prose code { padding: 1px 4px; border-radius: 4px; background: var(--raised); }
+.prose pre { padding: 12px 14px; border-radius: var(--radius); background: var(--panel); overflow-x: auto; line-height: 1.5; }
+.prose pre code { padding: 0; background: none; }
+.prose blockquote { margin-inline: 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+.prose table { display: block; overflow-x: auto; border-collapse: collapse; }
+.prose :is(th, td) { padding: 7px 16px 7px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.prose th { color: var(--muted); font-size: 13px; font-weight: 500; }
+.prose img { max-width: 100%; }
+.prose hr { border: 0; border-top: 1px solid var(--line); }
+
+/* Bausteine, die Server und Editor gleich benennen */
+.prose .callout { padding: 10px 14px; border-radius: var(--radius); background: color-mix(in srgb, var(--callout, var(--info)) 10%, var(--bg)); box-shadow: inset 3px 0 var(--callout, var(--info)); }
+.prose .callout > * + * { margin-top: 0.6em; }
+.prose .callout.tip { --callout: var(--ok); }
+.prose .callout.important { --callout: var(--accent); }
+.prose .callout.warning { --callout: var(--warn); }
+.prose .callout.caution { --callout: var(--bad); }
+/* Die Art der Box steht auch als Text da, Farbe allein genügt nicht. */
+.prose .callout::before { display: block; color: var(--callout, var(--info)); font-size: 12.5px; font-weight: 600; }
+.prose .callout.note::before { content: 'Note'; }
+.prose .callout.note:lang(de)::before { content: 'Hinweis'; }
+.prose .callout.tip::before { content: 'Tip'; }
+.prose .callout.tip:lang(de)::before { content: 'Tipp'; }
+.prose .callout.important::before { content: 'Important'; }
+.prose .callout.important:lang(de)::before { content: 'Wichtig'; }
+.prose .callout.warning::before { content: 'Warning'; }
+.prose .callout.warning:lang(de)::before { content: 'Warnung'; }
+.prose .callout.caution::before { content: 'Caution'; }
+.prose .callout.caution:lang(de)::before { content: 'Vorsicht'; }
+.prose .wiki { color: var(--accent); text-decoration: underline; }
+.prose .wiki-missing { color: var(--muted); border-bottom: 1px dashed var(--control); }
+.prose .code-block { position: relative; }
+.prose .copy { position: absolute; top: 6px; right: 6px; min-height: 28px; padding: 0 9px; font-size: 12px; }
+.prose .diagram { margin-inline: 0; }
+.prose .diagram img { height: auto; }
+.prose .diagram summary { color: var(--muted); font-size: 12.5px; cursor: pointer; }
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--muted); }
+.hljs-keyword, .hljs-built_in, .hljs-selector-tag, .hljs-section, .hljs-name { color: var(--info); }
+.hljs-string, .hljs-regexp, .hljs-addition { color: var(--ok); }
+.hljs-attr, .hljs-attribute, .hljs-variable, .hljs-template-variable, .hljs-subst { color: var(--accent); }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet { color: var(--warn); }
+.hljs-deletion { color: var(--bad); }
+.hljs-title { font-weight: 500; }
+
+/* Visueller Editor. ProseMirror bringt seine Regeln sonst als Inline-Stil mit, den die CSP verbietet. */
+.ProseMirror { position: relative; white-space: break-spaces; overflow-wrap: break-word; font-variant-ligatures: none; }
+.ProseMirror pre { white-space: pre-wrap; }
+.ProseMirror [contenteditable='false'] { white-space: normal; }
+.ProseMirror-hideselection *::selection { background: transparent; }
+.ProseMirror-selectednode { outline: 2px solid var(--accent); }
+.ProseMirror-gapcursor { display: none; position: absolute; pointer-events: none; }
+.ProseMirror-gapcursor::after { content: ''; display: block; position: absolute; top: -2px; width: 20px; border-top: 1px solid var(--text); }
+.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+.ProseMirror .selectedCell { background: color-mix(in srgb, var(--info) 25%, transparent); }
+.ProseMirror ul[data-type='taskList'] { padding-left: 0; list-style: none; }
+.ProseMirror ul[data-type='taskList'] li { display: flex; gap: 8px; margin-left: 0; }
+.ProseMirror ul[data-type='taskList'] li > div { flex: 1; min-width: 0; }
+.ProseMirror .code-block .language { position: absolute; top: 5px; right: 5px; z-index: 1; width: 130px; min-height: 26px; border-color: var(--line); font-size: 12px; }
+.ProseMirror .code-block pre { padding-right: 145px; }
+.ProseMirror :is(.raw-block, .snippet-block) { padding: 8px 12px; border: 1px dashed var(--control); border-radius: var(--radius); }
+.ProseMirror .raw-block textarea { margin-top: 4px; resize: vertical; }
+
+/* sigma liefert diese Regel als Stil-Element, das die CSP verbietet. */
+.sigma-gesture-hint { position: absolute; inset: 0; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+	* { transition: none !important; animation: none !important; }
+}

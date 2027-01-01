@@ -1,0 +1,14 @@
+.git
+.github
+.env
+data
+docs
+deploy
+**/node_modules
+web/.svelte-kit
+web/build
+web/e2e
+web/test-results
+web/src/lib/paraglide
+**/.DS_Store
+racklore.env

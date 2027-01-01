@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="dark light" />
+		<meta name="theme-color" content="#0f1317" />
+		<link rel="icon" href="%sveltekit.assets%/favicon.ico" sizes="32x32" />
+		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
+		<!-- Mit Cookies, sonst scheitert die Abfrage hinter einer vorgeschalteten Anmeldung. -->
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" crossorigin="use-credentials" />
+		<title>Racklore</title>
+		<script>
+			// Vor dem ersten Zeichnen, damit die helle Darstellung nicht dunkel aufblitzt.
+			try {
+				if (localStorage.getItem('racklore-theme') === 'light') document.documentElement.dataset.theme = 'light';
+			} catch {}
+		</script>
+		%sveltekit.head%
+	</head>
+	<body>
+		<div class="root">%sveltekit.body%</div>
+	</body>
+</html>

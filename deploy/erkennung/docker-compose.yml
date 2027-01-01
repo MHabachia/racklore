@@ -1,0 +1,52 @@
+# Racklore mit Docker-Erkennung: Ein Socket-Proxy gibt nur lesende Abfragen frei.
+# Quelle in Racklore: Art "Docker", Adresse http://172.31.250.2:2375
+services:
+  racklore:
+    image: ghcr.io/mhabachia/racklore:${RACKLORE_VERSION:-1.1.0}
+    restart: unless-stopped
+    ports:
+      - "${RACKLORE_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+    environment:
+      RACKLORE_BASE_URL: ${RACKLORE_BASE_URL:-}
+      RACKLORE_TRUSTED_PROXIES: ${RACKLORE_TRUSTED_PROXIES:-}
+      # Der Socket-Proxy, dahinter mit Komma dein Heimnetz für Proxmox, UniFi und Status-Checks
+      RACKLORE_OUTBOUND_ALLOW: 172.31.250.2/32,${HEIMNETZ:-192.168.1.0/24}
+    networks: [default, erkennung]
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:3.4
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      POST: 0 # nichts starten, stoppen oder ändern
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      erkennung:
+        ipv4_address: 172.31.250.2
+    # Bewusst ohne "ports": Der Proxy darf nur für Racklore erreichbar sein.
+    read_only: true
+    tmpfs:
+      - /run
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  erkennung:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.0/29
+
+volumes:
+  data:

@@ -1,0 +1,42 @@
+name: racklore
+
+services:
+  racklore:
+    image: ghcr.io/mhabachia/racklore:1
+    # Nur für "docker compose up --build" im Quelltext-Ordner nötig
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${RACKLORE_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+    # Optional: weitere Einstellungen wie OIDC, LDAP oder Webhooks, siehe README
+    env_file:
+      - path: racklore.env
+        required: false
+    environment:
+      # Öffentliche Adresse, sobald ein Reverse Proxy davor steht, z. B. https://wiki.example.org
+      RACKLORE_BASE_URL: ${RACKLORE_BASE_URL:-}
+      # Adresse oder Netz des Proxys, z. B. 172.20.0.0/16
+      RACKLORE_TRUSTED_PROXIES: ${RACKLORE_TRUSTED_PROXIES:-}
+      # Größte erlaubte Datei
+      RACKLORE_MAX_UPLOAD: ${RACKLORE_MAX_UPLOAD:-250MB}
+      # Automatische Backups: Abstand (0 = aus), Anzahl, Zielordner im Container
+      RACKLORE_BACKUP_EVERY: ${RACKLORE_BACKUP_EVERY:-24h}
+      RACKLORE_BACKUP_KEEP: ${RACKLORE_BACKUP_KEEP:-7}
+      RACKLORE_BACKUP_DIR: ${RACKLORE_BACKUP_DIR:-/data/backups}
+      # Optional: Dateien in einem S3-kompatiblen Speicher statt im Volume
+      RACKLORE_S3_ENDPOINT: ${RACKLORE_S3_ENDPOINT:-}
+      RACKLORE_S3_BUCKET: ${RACKLORE_S3_BUCKET:-}
+      RACKLORE_S3_REGION: ${RACKLORE_S3_REGION:-us-east-1}
+      RACKLORE_S3_ACCESS_KEY: ${RACKLORE_S3_ACCESS_KEY:-}
+      RACKLORE_S3_SECRET_KEY: ${RACKLORE_S3_SECRET_KEY:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:
