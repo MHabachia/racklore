@@ -40,6 +40,8 @@
 	--rel-documented_in: #d79bb8;
 	/* Leitungen im Netzplan, je VLAN oder Medium eine. */
 	--wire-1: #7db7f0; --wire-2: #c3a0f5; --wire-3: #5fc9c9; --wire-4: #ef9cc6; --wire-5: #e3cf5f; --wire-6: #9ccc65; --wire-7: #f09a78; --wire-8: #c9b08c;
+	/* Geräte im Netzplan. Farbe gehört dort den VLANs, nur die Firewall hat eine eigene. */
+	--plan-line: #c9d2da; --plan-face: #29323a; --plan-wall: #f09a78; --plan-dot: #2b343c;
 }
 :root[data-theme='light'] {
 	color-scheme: light;
@@ -72,6 +74,7 @@
 	--rel-backs_up_to: #0c6d6d;
 	--rel-documented_in: #9b3b6b;
 	--wire-1: #1b5fa8; --wire-2: #6b3fb5; --wire-3: #0c7a7a; --wire-4: #b03079; --wire-5: #7d6400; --wire-6: #47700f; --wire-7: #ab4418; --wire-8: #75593a;
+	--plan-line: #4f5b66; --plan-face: #ffffff; --plan-wall: #ab4418; --plan-dot: #d5dce2;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

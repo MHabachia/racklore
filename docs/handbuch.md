@@ -25,7 +25,10 @@ Befehle wie „Eintrag anlegen“. **?** zeigt alle Tastenkürzel, dort lassen s
 
 | Taste | Wirkung |
 |---|---|
-| Umschalt+Klick, Umschalt+Ziehen, `Strg+A` | dazunehmen, Auswahlrahmen, alles auswählen |
+| Ziehen auf der freien Fläche, `Strg+A` | markieren, alles auswählen |
+| Umschalt+Klick, Umschalt+Ziehen | zur Auswahl dazunehmen |
+| Mausrad, Leertaste+Ziehen, mittlere Maustaste | Ansicht verschieben |
+| `Strg`+Mausrad | zoomen |
 | Pfeiltasten, mit `Alt` | Auswahl verschieben, in kleinen Schritten |
 | `Strg+Z`, `Strg+Umschalt+Z` | Anordnung zurücknehmen, wiederholen |
 | `Esc` | Auswahl aufheben |
@@ -70,13 +73,21 @@ verbinde es mit Modem oder Router.
 
 ![Menü eines Geräts im Netzplan](bilder/netzplan-menue.jpg)
 
-- Gestrichelt heißt: Es gibt nur die Beziehung „verbunden mit“, der Port ist unbekannt. „Als Kabel eintragen“ macht daraus ein Kabel.
-- VMs und Container sind eingeklappt. Der Pfeil auf der Karte des Hosts zeigt sie.
+- **Form je Geräteart:** Router haben Antennen, die Firewall ist eine Mauer, Switches zeigen ihre belegten Ports, Endgeräte sind klein und rund. Die Form
+  folgt dem Feld „Geräteart“. Fehlt es, steht das Gerät als Endgerät da. Rechts markierst du alle ohne Geräteart auf einmal und setzt sie gemeinsam.
+- **Linien:** durchgezogen ist ein LAN-Kabel, gepunktet WLAN, gestrichelt unbekannt. Die Farbe steht für das VLAN, mehrere VLANs laufen als Streifen
+  nebeneinander. Grau heißt: kein VLAN bekannt. „Als Kabel eintragen“ macht aus einer gefundenen Verbindung ein Kabel mit Port.
+- **Automatisch gefundene Verbindungen:** LAN oder WLAN steht in der Notiz der Quelle. Das VLAN leitet der Plan aus der IP-Adresse des Endgeräts ab, wenn
+  das Netz in Racklore angelegt ist und eine VLAN-Nummer hat. In den Einzelheiten steht dann „Vermutlich“. An deinen eigenen Kabeln ergänzt er nichts.
+- **Legende rechts:** Ein Klick auf ein VLAN oder eine Verbindungsart hebt sie hervor, ein Klick auf eine Geräteart blendet sie ab.
+- VMs und Container sind eingeklappt und stehen als Lämpchen mit ihrem Status am Host. Ein Klick darauf zeigt sie einzeln.
+- **Ansicht verschieben:** Mausrad, zwei Finger auf dem Trackpad, Leertaste gedrückt halten und ziehen oder das Werkzeug mit der Hand. Ist nicht alles im Bild,
+  zeigt unten rechts eine kleine Übersicht den Ausschnitt.
 - Hängen 25 oder mehr Endgeräte nur an einem Gerät, zum Beispiel an der FRITZ!Box, steht dort „40 Geräte“. Ein Klick zeigt sie einzeln.
 - **Verschieben:** Geräte rasten am Raster ein, mit Alt nicht. Die Anordnung sichert sich selbst und gilt nur für dein Konto. Ein Scan ändert sie nicht.
   Die Pfeile unten nehmen Schritte zurück, auch „Neu anordnen“, bis du den Plan verlässt.
-- **Mehrere auf einmal:** mit Umschalt+Klick, einem Rahmen mit Umschalt+Ziehen oder dem Knopf „Auswählen“, der auch mit dem Finger geht. Danach
-  kannst du sie zusammen verschieben, ausrichten und verteilen, Status, Schlagworte, Symbol, Geräteart oder Ordner setzen oder alle mit einem Switch verbinden.
+- **Mehrere auf einmal:** Zieh auf der freien Fläche einen Rahmen. Umschalt+Klick nimmt einzelne dazu. Mit dem Finger schaltest du erst auf „Auswählen“.
+  Ziehst du danach eines der markierten Geräte, wandern alle mit. In der Leiste oben, auf dem Handy unten, kannst du sie ausrichten und verteilen, Status, Schlagworte, Symbol, Geräteart oder Ordner setzen oder alle mit einem Switch verbinden.
 - **Bearbeiten:** Klick auf ein Gerät zeigt rechts Name, Status, IP-Adressen, Schlagworte, Symbol und Geräteart zum Ändern.
 - **Neues Gerät:** Rechtsklick auf die freie Fläche. Es entsteht ein normaler Eintrag an dieser Stelle.
 

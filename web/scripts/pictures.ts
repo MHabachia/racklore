@@ -23,6 +23,7 @@ const now = Math.floor(clock / HOUR) * HOUR;
 const ago = (hours: number) => new Date(now - hours * HOUR).toISOString();
 await context.clock.setFixedTime(clock);
 await context.addInitScript(() => localStorage.removeItem('racklore-expanded')); // jedes Bild beginnt mit zugeklapptem Baum
+await context.addInitScript(() => localStorage.setItem('racklore-plan-hint', 'seen'));
 
 async function shoot(name: string, path: string, prepare: (page: Page) => Promise<unknown> | Locator) {
 	const page = await context.newPage();

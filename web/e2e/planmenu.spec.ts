@@ -59,7 +59,7 @@ test('Linie ziehen wird zum Kabel', async ({ page, request }) => {
 	const made = await links(request, ids);
 	expect(made).toHaveLength(1);
 	expect(made[0]).toMatchObject({ relation: false, a: { entryId: ids[0], port: '7' } });
-	await expect(page.locator(`path.wire[data-link="${made[0]!.id}"]`)).toHaveCount(1);
+	await expect(page.locator(`g.wire[data-link="${made[0]!.id}"]`)).toHaveCount(1);
 });
 
 test('Linie ziehen wird zur Beziehung, auch wenn der Plan sie nicht zeichnet', async ({ page, request }) => {
@@ -170,4 +170,14 @@ test('„Alles zeigen“ lässt keine Karte unter den Knöpfen verschwinden', as
 		});
 		expect(covered, `${count} Geräte`).toBe(0);
 	}
+	// Wird die Fläche kleiner, passt sich der Plan neu ein, bis jemand den Ausschnitt selbst wählt.
+	const scale = () => page.locator('g[data-world]').getAttribute('transform');
+	const before = await scale();
+	await page.setViewportSize({ width: 1280, height: 640 });
+	await expect.poll(scale).not.toBe(before);
+	await page.getByRole('button', { name: 'Vergrößern' }).click();
+	const chosen = await scale();
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await page.waitForTimeout(200);
+	expect(await scale()).toBe(chosen);
 });

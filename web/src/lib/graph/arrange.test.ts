@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Station, TopologyLink } from '../api/client.ts';
 import { align, GRID, inside, snap, Steps } from './arrange.ts';
-import { BUNDLE, buildPlan, bundleKey, CARD, place, wires, type Plan } from './plan.ts';
+import { BUNDLE, buildPlan, bundleKey, place, wires, type Plan } from './plan.ts';
 
 const s = (id: string, role: Station['role'] = '', hosts: string[] = []) => ({ id, title: id, slug: id, typeId: 'device', status: '', deviceType: '', icon: '', canEdit: true, role, hosts, hops: -1, vlans: [], hidden: false }) as Station;
 const l = (a: string, b: string) => ({ id: `${a}-${b}`, a: { entryId: a, port: '' }, b: { entryId: b, port: '' }, relation: true, untagged: 0, tagged: [], medium: '', speed: 0, label: '', note: '', canEdit: true }) as TopologyLink;
@@ -10,7 +10,7 @@ const none = new Set<string>();
 const overlapping = (plan: Plan, at: ReadonlyMap<string, { x: number; y: number }>) =>
 	plan.cards.flatMap((a, i) => plan.cards.slice(i + 1).filter((b) => {
 		const [p, q] = [at.get(a.station.id)!, at.get(b.station.id)!];
-		return Math.abs(p.x - q.x) < CARD.width && p.y < q.y + b.height && q.y < p.y + a.height;
+		return p.x < q.x + b.width && q.x < p.x + a.width && p.y < q.y + b.height && q.y < p.y + a.height;
 	}).map((b) => `${a.station.id}/${b.station.id}`));
 
 const hosts = (n: number) => Array.from({ length: n }, (_, i) => `h${i}`);

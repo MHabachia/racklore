@@ -1,6 +1,6 @@
 # 0024: Arbeiten im Netzplan
 
-Stand: 2027-01-01. Status: angenommen. Ergänzt 0023.
+Stand: 2027-01-01. Status: angenommen. Ergänzt 0023. Die Auswahl mit Umschalt ersetzt 0025.
 
 ## Kontext
 Der Netzplan soll sich bedienen lassen wie ein Zeichenprogramm. Geräte und Verbindungen kommen aber aus Einträgen und Quellen, und das soll so bleiben.

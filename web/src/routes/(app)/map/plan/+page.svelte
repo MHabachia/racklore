@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onDestroy, tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { api, type Cable, type Impact, type RelationType, type Topology, type TopologyLink } from '#lib/api/client.ts';
 	import { media, vlansOf } from '#lib/cable.ts';
 	import BulkBar from '#lib/components/BulkBar.svelte';
@@ -10,6 +11,7 @@
 	import Cables from '#lib/components/Cables.svelte';
 	import ConnectMany from '#lib/components/ConnectMany.svelte';
 	import ContextMenu, { type MenuAt, type MenuItem } from '#lib/components/ContextMenu.svelte';
+	import DeviceShape from '#lib/components/DeviceShape.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import ImpactList from '#lib/components/ImpactList.svelte';
 	import Led from '#lib/components/Led.svelte';
@@ -21,12 +23,15 @@
 	import QuickEdit, { type QuickField } from '#lib/components/QuickEdit.svelte';
 	import RelationDialog from '#lib/components/RelationDialog.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
+	import WaySample from '#lib/components/WaySample.svelte';
 	import { isMac, showKeys } from '#lib/commands.svelte.ts';
 	import { align, snap, Steps, type Layout } from '#lib/graph/arrange.ts';
 	import { download, toPng } from '#lib/graph/export.ts';
 	import type { Point } from '#lib/graph/graph.ts';
 	import { buildPlan, bundleKey, place } from '#lib/graph/plan.ts';
-	import { vlanWiring } from '#lib/graph/wiring.ts';
+	import { looks, SIZE, type Look } from '#lib/graph/shapes.ts';
+	import type { Way } from '#lib/graph/facts.ts';
+	import { vlanWiring, wayLabel, type LinkLook } from '#lib/graph/wiring.ts';
 	import { deviceLabel, errorText, mediumLabel, optionLabel, typeName } from '#lib/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { combo, typing } from '#lib/shortcuts.ts';
@@ -46,7 +51,11 @@
 	let failed = $state(false);
 	let steps = $state.raw(new Steps<Map<string, Point>>());
 	let marked = $state.raw<ReadonlySet<string>>(new Set());
-	let marking = $state(false);
+	const TIP = 'racklore-plan-hint';
+	// Der Finger verschiebt zuerst die Ansicht, die Maus markiert.
+	let tool = $state<'select' | 'hand'>(matchMedia('(pointer: coarse)').matches ? 'hand' : 'select');
+	let tip = $state(!matchMedia('(pointer: coarse)').matches && !known());
+	const off = new SvelteSet<Look>();
 	let joining = $state.raw<{ ids: string[]; to?: string } | null>(null);
 	let adding = $state.raw<Point | null>(null);
 	let renaming = $state(false);
@@ -56,7 +65,8 @@
 	let asList = $state(false);
 	let panel = $state(matchMedia('(min-width: 900px)').matches);
 	let colorBy = $state<'vlan' | 'medium'>('vlan');
-	let highlight = $state('');
+	let hot = $state(0);
+	let way$ = $state<Way | ''>('');
 	let impact = $state.raw<Impact | null>(null);
 	let way = $state.raw<string[]>([]);
 	let dialog = $state.raw<{ from?: string; to?: string; cable?: Cable } | null>(null);
@@ -76,7 +86,7 @@
 	const chosen = $derived(data?.stations.filter((s) => marked.has(s.id)) ?? []);
 	const bulk = $derived(chosen.filter((s) => s.canEdit).map((s) => ({ ...s, parentId: workspace.byId.get(s.id)?.parentId ?? '' })));
 	const currentLink = $derived(data?.links.find((l) => l.id === link));
-	const wiring = $derived(vlanWiring(data?.vlans ?? [], data?.links ?? []));
+	const wiring = $derived(vlanWiring(data ?? { vlans: [], links: [], stations: [] }));
 	const cables = $derived(data?.links.filter((l) => !l.relation).length ?? 0);
 	const hasGuests = $derived(data?.stations.some((s) => s.hosts.length) ?? false);
 	const between = (l: { a: { entryId: string }; b: { entryId: string } }) => m.cable_between({ a: title(l.a.entryId), b: title(l.b.entryId) });
@@ -86,13 +96,31 @@
 		if (selected && way.length > 1) return new Set([selected, ...way, ...way.map((id) => plan?.home.get(id) ?? id)]);
 		return null;
 	});
+	function known() {
+		try {
+			return localStorage.getItem(TIP) === 'seen';
+		} catch {
+			return false;
+		}
+	}
+	function hideTip() {
+		tip = false;
+		try {
+			localStorage.setItem(TIP, 'seen');
+		} catch {
+			// Ohne Speicher erscheint der Hinweis beim nächsten Mal wieder.
+		}
+	}
+	const counts = $derived(Map.groupBy(plan?.cards ?? [], (c) => c.look));
+	/** Geräte, deren Geräteart noch fehlt. Sie stehen als Endgerät im Plan. */
+	const unkind = $derived(data?.stations.filter((s) => s.canEdit && !s.deviceType && !s.role && workspace.typeById.get(s.typeId)?.fields.some((f) => f.key === 'device_type')) ?? []);
+	const nameOfLook = (x: Look) => ({ internet: m.plan_look_internet, router: m.plan_look_router, firewall: m.plan_look_firewall, switch: m.plan_look_switch, ap: m.plan_look_ap, host: m.plan_look_host, nas: m.plan_look_nas, end: m.plan_look_end })[x]();
 	const mediumColor = (x: string) => (x ? `var(--wire-${media.indexOf(x as (typeof media)[number]) + 1})` : 'var(--rel-connected_to)');
-	function look(l: TopologyLink) {
-		const ids = vlansOf(l);
-		const base = wiring.look(l);
-		const color = colorBy === 'medium' ? mediumColor(l.medium) : base.color;
-		const lit = !highlight || ids.includes(Number(highlight));
-		return { color: highlight && lit ? 'var(--accent)' : color, width: base.width, dim: !lit };
+	function look(l: TopologyLink): LinkLook {
+		// Was es nach einer Änderung nicht mehr gibt, hebt auch nichts mehr hervor. Der Knopf dazu fehlt dann.
+		const base = wiring.look(l, wiring.used.includes(hot) ? hot : 0);
+		const only = wiring.ways.find((w) => w === way$);
+		return { ...base, ...(colorBy === 'medium' && { stripes: [{ color: mediumColor(l.medium), pale: false }] }), dim: base.dim || (!!only && base.way !== only) };
 	}
 
 	let request = 0;
@@ -248,7 +276,6 @@
 		if (how !== 'set' && !next.size && current) next.add(current.id);
 		for (const id of ids) if (how !== 'toggle' || !next.delete(id)) next.add(id);
 		marked = next;
-		if (next.size) showPanel();
 		if (next.size && (selected || link || impactOf)) set({ entry: '', cable: '', impact: '' });
 	}
 	const markAll = () => mark(plan!.cards.map((c) => c.station.id), 'set');
@@ -312,14 +339,18 @@
 			]
 		};
 	}
+	const layoutItems = () => layouts.map(([how, label]): MenuItem => ({ label: label(), icon: how === 'row' || how === 'spread-x' ? 'swap' : 'menu', run: () => arrange(align(how, plan!, positions, movers)) }));
+	function arrangeMenu(e: MouseEvent & { currentTarget: HTMLElement }) {
+		const box = e.currentTarget.getBoundingClientRect();
+		menu = { at: { x: box.left, y: box.bottom + 4 }, title: m.plan_align(), items: layoutItems() };
+	}
 	function openMenu(on: { station: string; link: string }, at: Point) {
 		const station = byId.get(on.station);
 		const wire = data?.links.find((l) => l.id === on.link);
 		const items: MenuItem[] = [];
 		if (station && marked.has(station.id) && chosen.length > 1) {
 			if (bulk.length) items.push({ label: m.plan_connect_all(), icon: 'cable', run: () => (joining = { ids: chosen.map((s) => s.id) }) });
-			for (const [how, label] of layouts) items.push({ label: label(), icon: how === 'row' || how === 'spread-x' ? 'swap' : 'menu', run: () => arrange(align(how, plan!, positions, movers)) });
-			items.push({ label: m.select_none(), icon: 'close', run: () => (marked = new Set()) });
+			items.push(...layoutItems(), { label: m.select_none(), icon: 'close', run: () => (marked = new Set()) });
 			menu = { at, title: m.selected({ count: chosen.length }), items };
 			return;
 		}
@@ -359,11 +390,7 @@
 		}
 	}
 	const message = $derived(missed ? m.map_no_match() : failed ? m.map_unsaved() : '');
-	const legend = $derived(
-		colorBy === 'medium'
-			? media.filter((x) => data?.links.some((l) => l.medium === x)).map((x) => ({ color: mediumColor(x), text: mediumLabel(x), wide: false }))
-			: wiring.legend
-	);
+	const guess = $derived(currentLink?.relation ? wiring.facts(currentLink) : null);
 </script>
 
 <svelte:head><title>{m.plan()} – Racklore</title></svelte:head>
@@ -382,6 +409,7 @@
 		</div>
 		{#if error}<div class="note stack"><p class="alert" role="alert">{error}</p><p><button onclick={() => load(false)}>{m.retry()}</button></p></div>{/if}
 		{#if data?.stations.length && !data.stations.some((s) => s.role === 'internet')}<p class="hint">{m.plan_no_internet()}</p>{/if}
+		{#if tip && plan && !asList && data?.stations.length}<div class="hint tip"><p>{m.plan_tip({ key: showKeys('mod+').replace('+', '') })}</p><button onclick={hideTip}>{m.plan_tip_ok()}</button></div>{/if}
 
 		<div class="stage">
 			{#if error}{:else if !plan || !data}<p class="note muted" role="status">{m.loading()} …</p>
@@ -405,15 +433,23 @@
 					</table>
 				</div>
 			{:else}
-				<NetPlan bind:this={plan$} {plan} {positions} {look} {selected} {link} {focus} {open} onselect={select} onlink={selectLink} ontoggle={toggle} onconnect={connect} onmenu={openMenu}
-					{marked} {marking} onmark={mark} onmove={moveTo} onsettle={settle} />
+				<NetPlan bind:this={plan$} {plan} {positions} {look} {selected} {link} {focus} {off} {open} onselect={select} onlink={selectLink} ontoggle={toggle} onconnect={connect} onmenu={openMenu}
+					{marked} {tool} onmark={mark} onmove={moveTo} onsettle={settle} />
 				<div class="zoom">
 					<button class="icon" onclick={() => plan$?.zoom(1.5)} aria-label={m.zoom_in()}><Icon name="plus" /></button>
 					<button class="icon" onclick={() => plan$?.zoom(0.67)} aria-label={m.zoom_out()}><Icon name="minus" /></button>
 					<button onclick={() => plan$?.fit()}>{m.map_fit()}</button>
-					<button onclick={() => (marking = !marking)} aria-pressed={marking}>{m.plan_select()}</button>
 				</div>
-				{#if chosen.length && !panel}<button class="primary count" onclick={() => (panel = true)}>{m.selected({ count: chosen.length })}</button>{/if}
+				<div class="tools" role="group" aria-label={m.plan_tools()}>
+					<button class="icon" onclick={() => (tool = 'select')} aria-pressed={tool === 'select'} aria-label={m.plan_select()} title={m.plan_select()}><Icon name="pointer" size={18} /></button>
+					<button class="icon" onclick={() => (tool = 'hand')} aria-pressed={tool === 'hand'} aria-label={m.plan_hand()} title={m.plan_hand()}><Icon name="hand" size={18} /></button>
+				</div>
+				{#if chosen.length}
+					<div class="act">
+						{#if bulk.length}<BulkBar items={bulk} bind:selected={marked} onchanged={() => load(true)} children={group} />
+						{:else}<div class="bare" role="region" aria-label={m.selected({ count: chosen.length })}><strong role="status">{m.selected({ count: chosen.length })}</strong>{@render group()}<button onclick={() => (marked = new Set())}>{m.select_none()}</button></div>{/if}
+					</div>
+				{/if}
 			{/if}
 			<p class={['message', { empty: !message }]} role="status">{message}</p>
 		</div>
@@ -432,22 +468,11 @@
 
 	<aside id="map-panel" hidden={!panel} aria-label={m.map_panel()}>
 		<button class="icon narrow" onclick={() => (panel = false)} aria-label={m.close()}><Icon name="close" /></button>
-		{#if chosen.length && !asList}
-			<section class="picked">
-				{#if bulk.length}<BulkBar items={bulk} bind:selected={marked} onchanged={() => load(true)} />
-				{:else}<p class="muted" role="status">{m.selected({ count: chosen.length })}</p>{/if}
-				{#if chosen.length > 1}
-					<div class="actions" role="group" aria-label={m.plan_align()}>
-						{#if bulk.length}<button onclick={() => (joining = { ids: chosen.map((s) => s.id) })}><Icon name="cable" />{m.plan_connect_all()}</button>{/if}
-						{#each layouts as [how, label] (how)}<button onclick={() => arrange(align(how, plan!, positions, movers))} disabled={movers.size < 2}>{label()}</button>{/each}
-					</div>
-				{/if}
-			</section>
-		{/if}
 		{#if currentLink}
 			<section class="stack">
 				<h2>{m.cable_title({ names: between(currentLink) })}</h2>
-				{#if currentLink.relation}<p class="muted">{m.cable_relation_text()}</p>
+				{#if guess}<p class="muted">{m.cable_relation_text()}</p>
+					{#if guess.way !== 'unknown' || guess.vlans.length}<p>{m.plan_guessed({ what: [...(guess.way === 'unknown' ? [] : [currentLink.note || wayLabel(guess.way)]), ...guess.vlans.map(wiring.name)].join(', ') })}</p>{/if}
 				{:else}
 					<ul class="ends">{#each [currentLink.a, currentLink.b] as end, i (i)}<li><button class="target" onclick={() => go(end.entryId)}>{title(end.entryId)}</button> <span class="muted">{end.port ? m.cable_port({ port: end.port }) : m.cable_port_unknown()}</span></li>{/each}</ul>
 					<CableFacts cable={currentLink} />
@@ -493,22 +518,47 @@
 				<label for="plan-color">{m.plan_color()}</label>
 				<select id="plan-color" bind:value={colorBy}><option value="vlan">{m.plan_color_vlan()}</option><option value="medium">{m.plan_color_medium()}</option></select>
 			</div>
-			{#if wiring.used.length}
-				<div>
-					<label for="plan-vlan">{m.plan_highlight()}</label>
-					<select id="plan-vlan" bind:value={highlight}><option value="">{m.plan_highlight_none()}</option>{#each wiring.used as v (v)}<option value={String(v)}>{wiring.name(v)}</option>{/each}</select>
-				</div>
-			{/if}
 			{#if hasGuests}<label class="check"><input type="checkbox" checked={allOpen} onchange={toggleAll} />{m.plan_guests_open()}</label>{/if}
-			<ul class="legend">
-				{#each legend as x (x.text)}<li><svg viewBox="0 0 26 8" width="26" height="8" aria-hidden="true"><path d="M0 4h26" style:stroke={x.color} stroke-width={x.wide ? 4 : 2.5} /></svg>{x.text}</li>{/each}
-				<li><svg viewBox="0 0 26 8" width="26" height="8" aria-hidden="true"><path d="M0 4h26" style:stroke="var(--rel-connected_to)" stroke-width="2.5" /></svg>{colorBy === 'vlan' ? m.cable_vlan_none() : m.plan_medium_unknown()}</li>
-				<li><svg viewBox="0 0 26 8" width="26" height="8" aria-hidden="true"><path d="M0 4h26" style:stroke="var(--rel-connected_to)" stroke-width="2.5" stroke-dasharray="7 4" /></svg>{m.plan_dashed()}</li>
-			</ul>
+			{#if plan && data?.stations.length && !asList}
+				<div role="group" aria-labelledby="plan-legend-kinds">
+					<h2 id="plan-legend-kinds">{m.plan_legend_devices()}</h2>
+					{#each looks.filter((x) => counts.has(x)) as x (x)}
+						{const box = $derived(x === 'end' ? { width: SIZE.end.width, height: 44 } : SIZE[x])}
+						{const k = $derived(Math.max((box.width + 24) / 46, (box.height + 26) / 32))}
+						<button class="key" onclick={() => { if (!off.delete(x)) off.add(x); }} aria-pressed={!off.has(x)}>
+							<svg viewBox="{(box.width - 46 * k) / 2} {(box.height - 32 * k) / 2 - 5} {46 * k} {32 * k}" width="46" height="32" aria-hidden="true"><DeviceShape look={x} icon="laptop" /></svg>
+							<span>{nameOfLook(x)}</span><small class="muted">{counts.get(x)!.length}</small>
+						</button>
+					{/each}
+					{#if unkind.length}<button class="key plain" onclick={() => mark(unkind.map((s) => s.id), 'set')}><span>{m.plan_no_kind({ count: unkind.length })}</span></button>{/if}
+				</div>
+				{#if wiring.ways.length}
+					<div role="group" aria-labelledby="plan-legend-ways">
+						<h2 id="plan-legend-ways">{m.plan_legend_links()}</h2>
+						{#each wiring.ways as w (w)}<button class="key" onclick={() => (way$ = way$ === w ? '' : w)} aria-pressed={way$ === w}><WaySample way={w} /><span>{wayLabel(w)}</span></button>{/each}
+					</div>
+				{/if}
+				{#if wiring.used.length}
+					<div role="group" aria-labelledby="plan-legend-vlans">
+						<h2 id="plan-legend-vlans">{m.plan_legend_vlans()}</h2>
+						{#each wiring.used as v (v)}<button class="key" onclick={() => (hot = hot === v ? 0 : v)} aria-pressed={hot === v}>{#if colorBy === 'vlan'}<WaySample color={wiring.color(v)} />{/if}<span>{wiring.name(v)}</span></button>{/each}
+					</div>
+				{/if}
+				<ul class="legend">
+					{#if colorBy === 'medium'}{#each media.filter((x) => data!.links.some((l) => l.medium === x)) as x (x)}<li><WaySample color={mediumColor(x)} />{mediumLabel(x)}</li>{/each}{/if}
+					<li><WaySample color={wiring.none} />{colorBy === 'vlan' ? m.cable_vlan_none() : m.plan_medium_unknown()}</li>
+				</ul>
+			{/if}
 			<p><a href="/boot-order">{m.boot()}</a></p>
 		</section>
 	</aside>
 </div>
+{#snippet group()}
+	{#if chosen.length > 1}
+		{#if bulk.length}<button onclick={() => (joining = { ids: chosen.map((s) => s.id) })}>{m.plan_connect_all()}</button>{/if}
+		<button onclick={arrangeMenu} disabled={movers.size < 2} aria-haspopup="menu">{m.plan_align()}</button>
+	{/if}
+{/snippet}
 {#if menu}{#key menu}<ContextMenu {...menu} onclose={() => (menu = null)} />{/key}{/if}
 {#if joining}<ConnectMany {...joining} links={data?.links ?? []} onclose={() => (joining = null)} onchanged={() => load(true)} />{/if}
 {#if adding}<NewDevice onclose={() => (adding = null)} oncreated={created} />{/if}
@@ -530,13 +580,22 @@
 	.stage { position: relative; flex: 1; min-height: 260px; overflow: hidden; }
 	.scroll { position: absolute; inset: 0; overflow: auto; }
 	.note { max-width: 60ch; padding: 20px; }
-	.zoom { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 4px; }
-	.zoom button { background: var(--panel); }
-	.count { position: absolute; top: 12px; right: 12px; }
+	.tip { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+	.zoom, .tools { position: absolute; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+	:is(.zoom, .tools) button { border-color: transparent; background: none; }
+	:is(.zoom, .tools) button:hover { background: var(--raised); }
+	.zoom { left: 12px; bottom: 12px; }
+	.tools { top: 12px; left: 12px; flex-direction: column; }
+	.tools button[aria-pressed='true'] { background: var(--accent); color: var(--bg); }
+	.act { position: absolute; top: 12px; left: 64px; right: 12px; z-index: 2; display: flex; justify-content: center; pointer-events: none; }
+	.act > :global(*) { max-width: 100%; margin: 0; pointer-events: auto; }
+	.act > :global(.bar) { position: static; padding: 5px 6px; border-color: var(--accent); }
+	.act :global(.row) { gap: 2px; }
+	.act :global(button) { min-height: 32px; padding: 0 8px; border-color: transparent; background: none; font-size: 13px; }
+	.act :global(button:hover) { background: var(--raised); }
+	.bare { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--accent); border-radius: 12px; background: var(--pop); box-shadow: var(--shadow); }
 	.message { position: absolute; top: 8px; left: 50%; width: max-content; max-width: calc(100% - 24px); pointer-events: none; padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); translate: -50%; }
 	.message.empty { display: none; }
-	.picked { display: grid; gap: 10px; }
-	.picked > :global(.bar) { position: static; margin: 0; box-shadow: none; }
 	.edits, .device { margin-top: 8px; }
 	.spacer { flex: 1 0 0; }
 	table { width: 100%; border-collapse: collapse; }
@@ -553,11 +612,29 @@
 	.ends li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 	.target { min-height: 28px; padding: 0; border: 0; background: none; white-space: normal; text-align: left; text-decoration: underline; }
 	.check { display: flex; align-items: center; gap: 8px; min-height: var(--row); margin: 0; color: var(--text); font-size: 14px; }
+	[role='group'] h2 { margin-bottom: 4px; font-size: 13px; }
+	.key { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 2px 8px; border-color: transparent; background: none; text-align: left; }
+	.key:hover { background: var(--raised); }
+	.key span { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+	.key:has(:global(.shape))[aria-pressed='false'] svg { opacity: 0.35; }
+	.key:has(:global(.shape))[aria-pressed='false'] span { text-decoration: line-through; }
+	.key:not(:has(:global(.shape)))[aria-pressed='true'] { border-color: var(--accent); background: var(--raised); }
+	.key svg { flex: none; }
+	.key :global(.shape *:not(.joint)) { vector-effect: non-scaling-stroke; }
+	.plain span { text-decoration: underline; }
+	.legend li { padding-left: 8px; }
 	.legend li { display: flex; align-items: center; gap: 10px; min-height: 24px; font-size: 13px; overflow-wrap: anywhere; }
-	.legend svg { flex: none; }
 	@media (width < 900px) {
 		.layout.panel { grid-template-columns: minmax(0, 1fr); }
 		aside { position: fixed; inset: var(--top) 0 0 auto; z-index: 9; width: min(330px, 92vw); box-shadow: var(--shadow); }
 		.narrow { display: flex; }
+		.tools { top: auto; bottom: 12px; flex-direction: row; }
+		.zoom { left: 104px; }
+		.act { top: auto; bottom: 62px; left: 12px; }
+		/* Eine Zeile zum Wischen, sonst verdeckte die Leiste den halben Plan. */
+		.act :global(.row), .bare { flex-wrap: nowrap; overflow-x: auto; }
+		.act :global(.row > *), .bare > :global(*) { flex: none; }
+		.act :global(.row > strong) { order: -2; }
+		.act :global(.row > .last) { order: -1; margin: 0; }
 	}
 </style>

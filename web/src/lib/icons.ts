@@ -98,6 +98,8 @@ export const placeIcons: Record<string, Glyph> = {
 
 /** Kleine Strichsymbole der Bedienung auf 16er-Raster. */
 export const uiIcons: Record<string, string> = {
+	pointer: 'M3.500 2.500l9 5-4 1.200L6.500 13z',
+	hand: 'M5 8.500V4.300a1 1 0 0 1 2 0V7.500V3a1 1 0 0 1 2 0v4.500V3.800a1 1 0 0 1 2 0V9c0 3.200-1.200 5-3.600 5-2 0-3-1.200-4.700-4.200.400-1.100 1.400-.900 2.300 0',
 	pen: 'M3 13l.700-3L10.500 3.200l2.300 2.300L6 12.300z',
 	user: 'M8 2.500a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400M2.800 13.500c.6-5 9.800-5 10.400 0',
 	logout: 'M6.500 2.500h-4v11h4M6 8h8M11 5l3 3-3 3',

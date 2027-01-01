@@ -2,9 +2,10 @@
 	import { tick } from 'svelte';
 	import type { Topology } from '#lib/api/client.ts';
 	import { buildPlan, place } from '#lib/graph/plan.ts';
-	import { vlanWiring } from '#lib/graph/wiring.ts';
+	import { vlanWiring, wayLabel } from '#lib/graph/wiring.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import NetPlan from './NetPlan.svelte';
+	import WaySample from './WaySample.svelte';
 
 	/** Der Netzplan als Bild, das sich der Breite des Papiers anpasst. */
 	let { data }: { data: Topology } = $props();
@@ -12,7 +13,7 @@
 
 	const plan = $derived(buildPlan(data.stations, data.links, new Set(data.stations.length > MANY ? [] : data.stations.map((s) => s.id))));
 	const positions = $derived(place(plan, new Map(data.stations.flatMap((s) => (s.x === undefined || s.y === undefined ? [] : [[s.id, { x: s.x, y: s.y }] as const])))));
-	const wiring = $derived(vlanWiring(data.vlans, data.links));
+	const wiring = $derived(vlanWiring(data));
 	let drawing = $state<NetPlan>();
 	let image = $state('');
 
@@ -30,11 +31,14 @@
 
 {#if image}
 	<img src={image} alt={m.plan_label()} />
-	<ul>{#each wiring.legend as x (x.text)}<li><svg viewBox="0 0 26 8" width="26" height="8" aria-hidden="true"><path d="M0 4h26" style:stroke={x.color} stroke-width={x.wide ? 4 : 2.5} /></svg>{x.text}</li>{/each}</ul>
+	<ul>
+		{#each wiring.ways as w (w)}<li><WaySample way={w} />{wayLabel(w)}</li>{/each}
+		{#each wiring.used as v (v)}<li><WaySample color={wiring.color(v)} />{wiring.name(v)}</li>{/each}
+	</ul>
 {:else}
 	<!-- Nur als Vorlage für das Bild. -->
 	<div class="stage" aria-hidden="true" inert>
-		<NetPlan bind:this={drawing} {plan} {positions} look={(l) => ({ ...wiring.look(l), dim: false })} selected="" link="" focus={null} open={new Set()} onselect={nothing} onlink={nothing} ontoggle={nothing} />
+		<NetPlan bind:this={drawing} {plan} {positions} look={(l) => wiring.look(l)} selected="" link="" focus={null} open={new Set()} onselect={nothing} onlink={nothing} ontoggle={nothing} />
 	</div>
 {/if}
 

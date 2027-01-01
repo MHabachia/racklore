@@ -1,5 +1,5 @@
 import type { Point } from './graph.ts';
-import { CARD, type Box, type Plan } from './plan.ts';
+import type { Box, Plan } from './plan.ts';
 
 /** Raster beim Verschieben, in den Maßen des Plans. */
 export const GRID = 8;
@@ -12,11 +12,11 @@ export type Layout = 'column' | 'row' | 'spread-x' | 'spread-y';
 
 /** Stellt Karten untereinander oder nebeneinander, oder gleicht ihre Abstände an. Die äußerste Karte bleibt stehen. */
 export function align(how: Layout, plan: Plan, positions: ReadonlyMap<string, Point>, ids: ReadonlySet<string>): Map<string, Point> {
-	const cards = plan.cards.filter((c) => ids.has(c.station.id)).map((c) => ({ id: c.station.id, height: c.height, ...positions.get(c.station.id)! }));
+	const cards = plan.cards.filter((c) => ids.has(c.station.id)).map((c) => ({ id: c.station.id, width: c.width, height: c.height, ...positions.get(c.station.id)! }));
 	if (cards.length < 2) return new Map();
 	const across = how === 'row' || how === 'spread-x';
 	const axis = across ? 'x' : 'y';
-	const length = (c: { height: number }) => (across ? CARD.width : c.height);
+	const length = (c: { width: number; height: number }) => (across ? c.width : c.height);
 	cards.sort((a, b) => a[axis] - b[axis] || (across ? a.y - b.y : a.x - b.x));
 	if (how === 'row' || how === 'column') {
 		const fixed = across ? 'y' : 'x';
@@ -37,7 +37,7 @@ export function align(how: Layout, plan: Plan, positions: ReadonlyMap<string, Po
 export const inside = (plan: Plan, positions: ReadonlyMap<string, Point>, box: Box): string[] =>
 	plan.cards.filter((c) => {
 		const p = positions.get(c.station.id)!;
-		return p.x < box.x + box.width && p.x + CARD.width > box.x && p.y < box.y + box.height && p.y + c.height > box.y;
+		return p.x < box.x + box.width && p.x + c.width > box.x && p.y < box.y + box.height && p.y + c.height > box.y;
 	}).map((c) => c.station.id);
 
 /** Stände einer Anordnung zum Vor- und Zurückgehen. */

@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Aktionen für ausgewählte Einträge. Jeder wird einzeln geändert; was scheitert, bleibt ausgewählt.
+	import type { Snippet } from 'svelte';
 	import { api, ApiError, type EntryType, type ListedEntry } from '#lib/api/client.ts';
 	import { runEach } from '#lib/bulk.ts';
 	import { errorText, optionLabel, statusLabel } from '#lib/messages.ts';
@@ -17,8 +18,10 @@
 		items: Item[];
 		selected: ReadonlySet<string>;
 		onchanged: () => Promise<void>;
+		/** Weitere Knöpfe der Seite. */
+		children?: Snippet;
 	}
-	let { items, selected = $bindable(), onchanged }: Props = $props();
+	let { items, selected = $bindable(), onchanged, children }: Props = $props();
 
 	const MANY = 200;
 	const uid = $props.id();
@@ -120,6 +123,7 @@
 				<button onclick={() => { icon = ''; open('icon'); }}>{m.type_icon()}</button>
 				{#if devices.length}<button onclick={() => { device = ''; deviceType = workspace.typeById.get(devices[0]!.typeId); open('device'); }}>{m.field_device_type()}</button>{/if}
 				<button onclick={() => { parentId = chosen[0]?.parentId ?? ''; open('move'); }}>{m.move()}</button>
+				{@render children?.()}
 				<button class="danger" onclick={() => open('trash')}>{m.bulk_trash()}</button>
 			{/if}
 			<button class="quiet last" onclick={() => { selected = new Set(); failed = []; }}><Icon name="close" size={13} />{m.select_none()}</button>

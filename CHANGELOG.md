@@ -2,6 +2,24 @@
 
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [SemVer](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+Das Datenbankschema bleibt bei 13, zurück zu 1.3.0 geht es ohne Backup.
+
+### Neu
+- **Netzplan neu gestaltet:** Router, Firewall, Switch, Access Point, Host, NAS und Endgeräte haben je eine eigene Form. Kabel enden in beschrifteten Ports,
+  VMs und Container stehen als Lämpchen mit ihrem Status am Host.
+- **LAN, WLAN und VLANs auf einen Blick:** durchgezogen, gepunktet oder gestrichelt je Verbindungsart, eine Farbe je VLAN, mehrere VLANs als Streifen
+  nebeneinander und ein Schild mit den Nummern. Bei automatisch gefundenen Verbindungen leitet der Plan beides ab und nennt es „vermutlich“.
+- **Legende zum Anklicken** für Gerätearten, Verbindungsarten und VLANs. Geräte ohne Geräteart lassen sich dort gemeinsam markieren.
+- **Übersichtskarte** unten rechts, sobald nicht alles im Bild ist
+
+### Geändert
+- **Ziehen auf der freien Fläche markiert jetzt Geräte,** ohne Umschalttaste. Die Ansicht verschiebst du mit dem Mausrad, zwei Fingern, gedrückter
+  Leertaste oder dem Werkzeug „Ansicht verschieben“. Zum Zoomen gehört Strg oder ⌘ zum Mausrad. Mit dem Finger auf dem Handy bleibt alles wie bisher.
+- Die Aktionen zur Auswahl stehen in einer Leiste im Plan, auch auf dem Handy.
+- Geräte sind unterschiedlich groß. In einer gespeicherten Anordnung können sie sich berühren, „Neu anordnen“ behebt das und lässt sich zurücknehmen.
+
 ## [1.3.0] – 2027-01-01
 
 Das Datenbankschema bleibt bei 13, zurück zu 1.2.0 geht es ohne Backup.
