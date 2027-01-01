@@ -40,13 +40,16 @@
 	const touches = (l: TopologyLink) => plan.home.get(l.a.entryId) === chosenHome || plan.home.get(l.b.entryId) === chosenHome;
 	const faded = (id: string) => focus !== null && !focus.has(id);
 
+	/** Platz für die Knöpfe unten links. Darunter wäre eine Karte weder anzuklicken noch als Ziel zu treffen. */
+	const CONTROLS = 54;
 	const limit = (k: number) => Math.min(3, Math.max(0.05, k));
 	export function fit() {
 		const b = bounds(plan, positions);
 		if (!size.width) return;
 		// Kleine Netze nicht aufblasen, sonst wirken drei Geräte wie ein Plakat.
-		const k = limit(Math.min(size.width / b.width, size.height / b.height, 1.15));
-		view = { k, x: (size.width - b.width * k) / 2 - b.x * k, y: (size.height - b.height * k) / 2 - b.y * k };
+		const height = Math.max(1, size.height - (onmenu ? CONTROLS : 0));
+		const k = limit(Math.min(size.width / b.width, height / b.height, 1.15));
+		view = { k, x: (size.width - b.width * k) / 2 - b.x * k, y: (height - b.height * k) / 2 - b.y * k };
 	}
 	export function zoom(by: number, at = { x: size.width / 2, y: size.height / 2 }) {
 		const k = limit(view.k * by);

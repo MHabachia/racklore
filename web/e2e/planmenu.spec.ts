@@ -147,3 +147,27 @@ test('Ohne Schreibrecht gibt es keinen Anfasser und nur Ansehen', async ({ page,
 	await expect(page.getByRole('menuitem')).toHaveText(['Öffnen', 'Was fällt aus?']);
 	await expect(page.locator(`[data-handle="${ids[0]}"]`)).toHaveCount(0);
 });
+
+test('„Alles zeigen“ lässt keine Karte unter den Knöpfen verschwinden', async ({ page }) => {
+	// Lose Switches füllen die unterste Reihe bis an den linken Rand. Wie viele es braucht, hängt von der Fenstergröße ab.
+	let count = 0;
+	await page.route('**/api/v1/topology', async (route) => {
+		const res = await route.fetch();
+		const body = (await res.json()) as { stations: { id: string; title: string }[] };
+		const sample = body.stations.find((s) => s.title === 'sw-core')!;
+		const stations = Array.from({ length: count }, (_, i) => ({ ...sample, id: `lose-${i}`, title: `lose-${i}`, role: 'switch', hops: -1, hosts: [], x: undefined, y: undefined }));
+		await route.fulfill({ response: res, json: { ...body, stations, links: [] } });
+	});
+	for (count of [12, 24, 40, 60]) {
+		await page.goto('/map/plan');
+		await expect(page.locator('[data-station]')).toHaveCount(count);
+		const covered = await page.evaluate(() => {
+			const box = document.querySelector('.zoom')!.getBoundingClientRect();
+			return [...document.querySelectorAll('[data-station]')].filter((el) => {
+				const b = el.getBoundingClientRect();
+				return b.left < box.right && b.right > box.left && b.top < box.bottom && b.bottom > box.top;
+			}).length;
+		});
+		expect(covered, `${count} Geräte`).toBe(0);
+	}
+});

@@ -11,6 +11,9 @@ Das Datenbankschema bleibt bei 13, zurück zu 1.1.0 geht es ohne Backup.
 - **Menü per Rechtsklick** im Netzplan, für Geräte, Verbindungen und die freie Fläche. Es öffnet sich auch über Umschalt+F10 und langes Drücken.
 - Gestrichelte Verbindungen lassen sich im Netzplan entfernen, mit „Rückgängig“.
 
+### Behoben
+- „Alles zeigen“ schob bei vielen Geräten Karten unter die Knöpfe unten links.
+
 ## [1.1.0] – 2027-01-01
 
 Die erste stabile Version. **Das Datenbankschema ändert sich (13):** Zurück zu einer Beta geht es nur über ein Backup von vor dem Update.
