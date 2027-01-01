@@ -12,8 +12,9 @@
 	import IconGrid from './IconGrid.svelte';
 	import TagInput from './TagInput.svelte';
 
+	type Item = Pick<ListedEntry, 'id' | 'title' | 'typeId' | 'status' | 'parentId'>;
 	interface Props {
-		items: ListedEntry[];
+		items: Item[];
 		selected: ReadonlySet<string>;
 		onchanged: () => Promise<void>;
 	}
@@ -29,7 +30,7 @@
 	let icon = $state('');
 	let device = $state('');
 	let parentId = $state('');
-	const deviceField = (e: ListedEntry) => workspace.typeById.get(e.typeId)?.fields.find((f) => f.id === `${e.typeId}.device_type`);
+	const deviceField = (e: Item) => workspace.typeById.get(e.typeId)?.fields.find((f) => f.id === `${e.typeId}.device_type`);
 	const devices = $derived(chosen.filter(deviceField));
 	// Beim Öffnen gemerkt, denn nach dem Speichern ist die Auswahl leer, der Dialog aber noch offen.
 	let deviceType = $state.raw<EntryType>();
@@ -44,10 +45,10 @@
 	}
 
 	/** Die Aktion meldet, ob sie etwas geändert hat. Aus den Geänderten entsteht, was sie zurücknimmt. */
-	async function run(action: (e: ListedEntry) => Promise<boolean>, undo: (changed: ListedEntry[]) => Step[], { parallel, text = m.bulk_done }: { parallel?: number; text?: typeof m.bulk_done } = {}) {
+	async function run(action: (e: Item) => Promise<boolean>, undo: (changed: Item[]) => Step[], { parallel, text = m.bulk_done }: { parallel?: number; text?: typeof m.bulk_done } = {}) {
 		const list = affected;
 		if (list.length > MANY && !confirm(m.bulk_many({ count: list.length }))) return;
-		const changed: ListedEntry[] = [];
+		const changed: Item[] = [];
 		progress = { done: 0, total: list.length };
 		const errors = await runEach(list, async (e) => { if (await action(e)) changed.push(e); }, (done) => (progress = { done, total: list.length }), parallel);
 		progress = null;

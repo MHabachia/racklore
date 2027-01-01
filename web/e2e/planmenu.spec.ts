@@ -45,7 +45,7 @@ test('Linie ziehen wird zum Kabel', async ({ page, request }) => {
 	await page.keyboard.press('Escape');
 	await page.mouse.up();
 	await expect(page.getByRole('menu')).toHaveCount(0);
-	await expect(page.getByText('Anordnung geändert, noch nicht gespeichert')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Anordnung zurücknehmen' })).toBeDisabled();
 
 	await pull(page, ids[0], station(page, names[1]));
 	await expect(station(page, names[1])).toHaveClass(/target/);
@@ -103,7 +103,7 @@ test('Rechtsklick: Gerät, Verbindung und freie Fläche', async ({ page, request
 	await expect.poll(async () => (await links(request, ids)).map((l) => [l.relation, l.note])).toEqual([[true, 'Flur']]);
 
 	await rightClick(page.locator('svg.plan'), { x: 400, y: 300 });
-	await expect(menu.getByRole('menuitem')).toHaveText(['Kabel hinzufügen', 'Alles zeigen', 'Neu anordnen']);
+	await expect(menu.getByRole('menuitem')).toHaveText(['Neues Gerät hier …', 'Kabel hinzufügen', 'Alles auswählen', 'Alles zeigen', 'Neu anordnen']);
 });
 
 test('Menü mit Tastatur und mit dem Finger', async ({ page, request }) => {

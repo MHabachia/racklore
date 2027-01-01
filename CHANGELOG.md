@@ -2,6 +2,22 @@
 
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [SemVer](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+Das Datenbankschema bleibt bei 13, zurück zu 1.2.0 geht es ohne Backup.
+
+### Neu
+- **Mehrere Geräte im Netzplan auswählen:** mit Umschalt+Klick, Auswahlrahmen, Strg+A oder dem Knopf „Auswählen“, dann gemeinsam verschieben,
+  ausrichten und verteilen
+- **Sammelaktionen im Netzplan:** Status, Schlagworte, Symbol, Geräteart, Ordner und Papierkorb, oder alle in einem Schritt mit einem Gerät verbinden
+- **Im Netzplan bearbeiten:** Name, Status, IP-Adressen, Schlagworte, Symbol und Geräteart. „Neues Gerät hier“ legt einen Eintrag an.
+- **Rückgängig und Wiederholen** für die Anordnung, auch nach „Neu anordnen“
+
+### Geändert
+- Die Anordnung im Netzplan sichert sich selbst, der Knopf „Anordnung speichern“ erscheint nur noch nach einem Fehler. Geräte rasten am Raster ein.
+- Ab 25 Endgeräten an einem Anschlusspunkt fasst der Plan sie zusammen, damit er lesbar bleibt.
+- Neue Geräte stehen bei dem Gerät, an dem sie hängen, auch wenn es verschoben wurde.
+
 ## [1.2.0] – 2027-01-01
 
 Das Datenbankschema bleibt bei 13, zurück zu 1.1.0 geht es ohne Backup.

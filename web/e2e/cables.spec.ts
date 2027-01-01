@@ -58,7 +58,7 @@ test('Kabel am Eintrag anlegen, ändern, löschen und zurückholen', async ({ pa
 	await expect(row).toBeVisible();
 });
 
-test('Netzplan: auswählen, Weg sehen, Gäste ausklappen, Anordnung speichern', async ({ page, request }) => {
+test('Netzplan: auswählen, Weg sehen, Gäste ausklappen, Anordnung sichert sich selbst', async ({ page, request }) => {
 	await page.goto('/map');
 	await page.getByRole('link', { name: 'Netzplan' }).click();
 	const nas = station(page, 'nas-01');
@@ -77,8 +77,6 @@ test('Netzplan: auswählen, Weg sehen, Gäste ausklappen, Anordnung speichern', 
 	await page.mouse.down();
 	await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 50, { steps: 5 });
 	await page.mouse.up();
-	await expect(page.getByText('Anordnung geändert, noch nicht gespeichert')).toBeVisible();
-	await page.getByRole('button', { name: 'Anordnung speichern' }).click();
 	await expect(page.getByText('Anordnung gespeichert')).toBeVisible();
 	const { stations } = (await (await request.get('/api/v1/topology')).json()) as { stations: { title: string; x?: number }[] };
 	expect(stations.find((s) => s.title === 'nas-01')!.x).toBeDefined();

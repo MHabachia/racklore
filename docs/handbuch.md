@@ -21,6 +21,15 @@ Befehle wie „Eintrag anlegen“. **?** zeigt alle Tastenkürzel, dort lassen s
 | `g` dann `o` `v` `m` `w` `c` `n` `f` | Übersicht, Ansichten, Karte, Netzplan, Prüfungen, Gefunden, Dateien |
 | `b`, `[` | in den Baum springen, Navigation ein- und ausblenden |
 
+**Im Netzplan**, auf dem Mac mit ⌘ statt Strg:
+
+| Taste | Wirkung |
+|---|---|
+| Umschalt+Klick, Umschalt+Ziehen, `Strg+A` | dazunehmen, Auswahlrahmen, alles auswählen |
+| Pfeiltasten, mit `Alt` | Auswahl verschieben, in kleinen Schritten |
+| `Strg+Z`, `Strg+Umschalt+Z` | Anordnung zurücknehmen, wiederholen |
+| `Esc` | Auswahl aufheben |
+
 ## Einträge und Beziehungen
 Jeder Eintrag hat rechts Eigenschaften und in der Mitte Reiter für Seite, Beziehungen, Dateien und Verlauf. Verweise schreibst du mit `[[`. Wichtigste Beziehung ist **„läuft auf“**:
 Aus ihr entstehen die Übersicht mit Hosts und ihren Gästen, „Was fällt aus?“ und die Warnung vor doppelten Ports.
@@ -63,7 +72,15 @@ verbinde es mit Modem oder Router.
 
 - Gestrichelt heißt: Es gibt nur die Beziehung „verbunden mit“, der Port ist unbekannt. „Als Kabel eintragen“ macht daraus ein Kabel.
 - VMs und Container sind eingeklappt. Der Pfeil auf der Karte des Hosts zeigt sie.
-- Geräte lassen sich verschieben. „Anordnung speichern“ behält das, „Neu anordnen“ verwirft es.
+- Hängen 25 oder mehr Endgeräte nur an einem Gerät, zum Beispiel an der FRITZ!Box, steht dort „40 Geräte“. Ein Klick zeigt sie einzeln.
+- **Verschieben:** Geräte rasten am Raster ein, mit Alt nicht. Die Anordnung sichert sich selbst und gilt nur für dein Konto. Ein Scan ändert sie nicht.
+  Die Pfeile unten nehmen Schritte zurück, auch „Neu anordnen“, bis du den Plan verlässt.
+- **Mehrere auf einmal:** mit Umschalt+Klick, einem Rahmen mit Umschalt+Ziehen oder dem Knopf „Auswählen“, der auch mit dem Finger geht. Danach
+  kannst du sie zusammen verschieben, ausrichten und verteilen, Status, Schlagworte, Symbol, Geräteart oder Ordner setzen oder alle mit einem Switch verbinden.
+- **Bearbeiten:** Klick auf ein Gerät zeigt rechts Name, Status, IP-Adressen, Schlagworte, Symbol und Geräteart zum Ändern.
+- **Neues Gerät:** Rechtsklick auf die freie Fläche. Es entsteht ein normaler Eintrag an dieser Stelle.
+
+![Mehrere Geräte im Netzplan ausgewählt](bilder/netzplan-auswahl.jpg)
 
 ![Netzplan mit dem Weg vom Internet zum NAS](bilder/netzplan.jpg)
 

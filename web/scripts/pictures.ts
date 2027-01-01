@@ -105,6 +105,10 @@ await shoot('netzplan-menue', '/map/plan', async (p) => {
 	await p.getByRole('button', { name: /^sw-core,/ }).click({ button: 'right' });
 	await expect(p.getByRole('menu')).toBeVisible();
 });
+await shoot('netzplan-auswahl', '/map/plan', async (p) => {
+	for (const name of ['pve-01', 'pve-02', 'nas-01']) await p.getByRole('button', { name: new RegExp(`^${name},`) }).click({ modifiers: ['Shift'] });
+	await expect(p.getByRole('region', { name: '3 ausgewählt' })).toBeVisible();
+});
 await shoot('startreihenfolge', '/boot-order', (p) => p.getByRole('heading', { name: 'VMs und LXCs' }));
 await shoot('kabel', entry('sw-core'), async (p) => {
 	await p.getByRole('tab', { name: 'Beziehungen' }).click();

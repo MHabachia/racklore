@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { api, type Cable, type Impact, type RelationType, type Topology, type TopologyLink } from '#lib/api/client.ts';
 	import { media, vlansOf } from '#lib/cable.ts';
+	import BulkBar from '#lib/components/BulkBar.svelte';
 	import CableDialog from '#lib/components/CableDialog.svelte';
 	import CableFacts from '#lib/components/CableFacts.svelte';
 	import Cables from '#lib/components/Cables.svelte';
+	import ConnectMany from '#lib/components/ConnectMany.svelte';
 	import ContextMenu, { type MenuAt, type MenuItem } from '#lib/components/ContextMenu.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import ImpactList from '#lib/components/ImpactList.svelte';
@@ -14,15 +16,21 @@
 	import MapKinds from '#lib/components/MapKinds.svelte';
 	import NetPath from '#lib/components/NetPath.svelte';
 	import NetPlan from '#lib/components/NetPlan.svelte';
+	import NewDevice from '#lib/components/NewDevice.svelte';
+	import NodeDialogs from '#lib/components/NodeDialogs.svelte';
+	import QuickEdit, { type QuickField } from '#lib/components/QuickEdit.svelte';
 	import RelationDialog from '#lib/components/RelationDialog.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
+	import { isMac, showKeys } from '#lib/commands.svelte.ts';
+	import { align, snap, Steps, type Layout } from '#lib/graph/arrange.ts';
 	import { download, toPng } from '#lib/graph/export.ts';
 	import type { Point } from '#lib/graph/graph.ts';
-	import { buildPlan, place } from '#lib/graph/plan.ts';
+	import { buildPlan, bundleKey, place } from '#lib/graph/plan.ts';
 	import { vlanWiring } from '#lib/graph/wiring.ts';
-	import { deviceLabel, errorText, mediumLabel, typeName } from '#lib/messages.ts';
+	import { deviceLabel, errorText, mediumLabel, optionLabel, typeName } from '#lib/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { undoCable, undoRelation } from '#lib/undo.ts';
+	import { combo, typing } from '#lib/shortcuts.ts';
+	import { changeLook, undoCable, undoLook, undoRelation } from '#lib/undo.ts';
 	import { nodeHref, workspace } from '#lib/workspace.svelte.ts';
 
 	const params = $derived(page.url.searchParams);
@@ -33,7 +41,16 @@
 	let plan$ = $state<NetPlan>();
 	let data = $state.raw<Topology | null>(null);
 	let saved = $state.raw(new Map<string, Point>());
-	let moved = $state(false);
+	/** Was der Server zuletzt bekommen hat. Weicht saved davon ab, ist noch etwas zu sichern. */
+	let written = $state.raw(untrack(() => saved));
+	let failed = $state(false);
+	let steps = $state.raw(new Steps<Map<string, Point>>());
+	let marked = $state.raw<ReadonlySet<string>>(new Set());
+	let marking = $state(false);
+	let joining = $state.raw<{ ids: string[]; to?: string } | null>(null);
+	let adding = $state.raw<Point | null>(null);
+	let renaming = $state(false);
+	let quick = $state.raw<{ field: QuickField; anchor: HTMLElement } | null>(null);
 	let error = $state('');
 	let open = $state.raw<ReadonlySet<string>>(new Set());
 	let asList = $state(false);
@@ -54,6 +71,10 @@
 	const byId = $derived(new Map(data?.stations.map((s) => [s.id, s])));
 	const title = (id: string) => byId.get(id)?.title ?? workspace.byId.get(id)?.title ?? '';
 	const current = $derived(byId.get(selected));
+	const currentType = $derived(workspace.typeById.get(current?.typeId ?? ''));
+	const deviceTypes = $derived(currentType?.fields.find((f) => f.key === 'device_type')?.options ?? []);
+	const chosen = $derived(data?.stations.filter((s) => marked.has(s.id)) ?? []);
+	const bulk = $derived(chosen.filter((s) => s.canEdit).map((s) => ({ ...s, parentId: workspace.byId.get(s.id)?.parentId ?? '' })));
 	const currentLink = $derived(data?.links.find((l) => l.id === link));
 	const wiring = $derived(vlanWiring(data?.vlans ?? [], data?.links ?? []));
 	const cables = $derived(data?.links.filter((l) => !l.relation).length ?? 0);
@@ -81,9 +102,9 @@
 		try {
 			const next = await api.topology();
 			if (mine !== request) return;
-			if (!keep || !moved) {
+			if (!keep || !data) {
 				saved = new Map(next.stations.flatMap((s) => (s.x === undefined || s.y === undefined ? [] : [[s.id, { x: s.x, y: s.y }] as const])));
-				moved = false;
+				written = saved;
 			}
 			data = next;
 			version++;
@@ -120,10 +141,12 @@
 	}
 	const showPanel = () => (panel ||= matchMedia('(min-width: 900px)').matches);
 	function select(id: string) {
+		marked = new Set();
 		if (id) showPanel();
 		set({ entry: id, cable: '', impact: '' });
 	}
 	function selectLink(id: string) {
+		marked = new Set();
 		panel = true;
 		set({ cable: id, entry: '', impact: '' });
 	}
@@ -138,7 +161,8 @@
 	}
 	const allOpen = $derived(!!plan && plan.cards.every((c) => !c.folded));
 	function toggleAll() {
-		open = allOpen ? new Set() : new Set(plan!.cards.filter((c) => c.folded || open.has(c.station.id)).map((c) => c.station.id));
+		const bundles = [...open].filter((key) => key === bundleKey(key.slice(bundleKey('').length)));
+		open = new Set([...bundles, ...(allOpen ? [] : plan!.cards.filter((c) => c.folded || open.has(c.station.id)).map((c) => c.station.id))]);
 	}
 	function find(event: SubmitEvent) {
 		event.preventDefault();
@@ -146,24 +170,116 @@
 		const hit = q ? (data?.stations.find((s) => s.title.toLowerCase() === q) ?? data?.stations.find((s) => s.title.toLowerCase().includes(q))) : undefined;
 		missed = !!q && !hit;
 		if (!hit) return;
-		const home = plan!.home.get(hit.id)!;
+		const host = plan!.bundled.get(hit.id);
+		const home = host ? bundleKey(host) : plan!.home.get(hit.id)!;
 		if (home !== hit.id && !open.has(home)) toggle(home);
 		go(hit.id);
 	}
 
-	async function savePositions(reset = false) {
+	// Die Anordnung sichert sich selbst. Immer nur ein Aufruf zur Zeit, damit kein älterer Stand den neueren überschreibt.
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let storing = false;
+	async function store() {
+		clearTimeout(timer);
+		if (storing) return;
+		storing = true;
 		try {
-			await api.savePositions('topology', reset ? [] : [...positions].map(([id, p]) => ({ id, ...p })));
-			moved = false;
-			if (reset) {
-				await load(false);
-				plan$?.fit();
-			} else {
-				saved = new Map(positions);
-				workspace.notice = m.map_saved();
+			while (written !== saved) {
+				const now = saved;
+				await api.savePositions('topology', [...now].map(([id, p]) => ({ id, ...p })));
+				written = now;
 			}
+			failed = false;
+		} catch (e) {
+			failed = true;
+			workspace.notice = errorText(e);
+		} finally {
+			storing = false;
+		}
+	}
+	function queue() {
+		clearTimeout(timer);
+		timer = setTimeout(() => void store(), 500);
+	}
+	onDestroy(() => {
+		if (saved !== written) void store();
+	});
+
+	let before: Map<string, Point> | null = null;
+	/** Ab der ersten Bewegung steht alles fest, sonst rückte beim Verschieben einer Karte der Rest nach. */
+	function moveTo(to: ReadonlyMap<string, Point>) {
+		before ??= saved;
+		saved = new Map([...saved, ...positions, ...to]);
+	}
+	function settle() {
+		if (!before) return;
+		steps = steps.push(before);
+		before = null;
+		queue();
+	}
+	function arrange(to: ReadonlyMap<string, Point>) {
+		if (!to.size) return;
+		moveTo(to);
+		settle();
+	}
+	function step(to: ReturnType<typeof steps.undo>) {
+		if (!to || before) return;
+		saved = to.value;
+		steps = to.steps;
+		queue();
+	}
+	const back = () => step(steps.undo(saved));
+	const forth = () => step(steps.redo(saved));
+	async function rearrange() {
+		if (saved.size) {
+			before = saved;
+			saved = new Map();
+			settle();
+		}
+		await tick();
+		plan$?.fit();
+	}
+
+	const layouts: [Layout, () => string][] = [['row', m.plan_align_row], ['column', m.plan_align_column], ['spread-x', m.plan_spread_x], ['spread-y', m.plan_spread_y]];
+	const movers = $derived(new Set(chosen.map((s) => plan!.home.get(s.id)!)));
+	function mark(ids: readonly string[], how: 'toggle' | 'add' | 'set') {
+		const next = new Set(how === 'set' ? [] : marked);
+		// Wer schon ein Gerät gewählt hat und weitere dazunimmt, meint das erste mit.
+		if (how !== 'set' && !next.size && current) next.add(current.id);
+		for (const id of ids) if (how !== 'toggle' || !next.delete(id)) next.add(id);
+		marked = next;
+		if (next.size) showPanel();
+		if (next.size && (selected || link || impactOf)) set({ entry: '', cable: '', impact: '' });
+	}
+	const markAll = () => mark(plan!.cards.map((c) => c.station.id), 'set');
+	function keys(e: KeyboardEvent) {
+		if (!plan || asList || typing(e.target)) return;
+		const pressed = combo(e, isMac);
+		const act = pressed === 'mod+z' ? (e.shiftKey ? forth : back) : pressed === 'mod+y' ? forth : pressed === 'mod+a' ? markAll : null;
+		if (!act) return;
+		e.preventDefault();
+		act();
+	}
+
+	const canCreate = $derived(workspace.canEditRoot || workspace.nodes.some((n) => n.kind === 'folder' && n.canEdit));
+	async function created(id: string) {
+		if (adding) arrange(new Map([[id, snap(adding)]]));
+		await load(true);
+		if (byId.has(id)) select(id);
+		else workspace.notice = m.plan_new_hidden();
+	}
+	function fieldsOf(typeId: string): [QuickField, () => string][] {
+		const addresses = workspace.typeById.get(typeId)?.fields.some((f) => f.kind === 'interfaces');
+		return [['status', m.status], ...(addresses ? [['addresses', m.column_addresses] as [QuickField, () => string]] : []), ['tags', m.tags], ['icon', m.type_icon]];
+	}
+	async function redevice(s: { id: string; title: string }, to: string) {
+		try {
+			const from = await changeLook(api, workspace.typeById, s.id, 'device_type', to);
+			if (from !== to) workspace.offerUndo(m.plan_device_changed({ title: s.title }), [undoLook(api, workspace.typeById, s, 'device_type', from, to)]);
+			await Promise.all([workspace.refreshTree(), load(true)]);
 		} catch (e) {
 			workspace.notice = errorText(e);
+			await load(true);
 		}
 	}
 	async function remove(l: TopologyLink) {
@@ -185,6 +301,10 @@
 	const canAdd = $derived(workspace.nodes.some((n) => n.kind === 'entry' && n.canEdit));
 	const editLink = (l: TopologyLink) => (dialog = l.relation ? { from: l.a.entryId, to: l.b.entryId } : { from: l.a.entryId, cable: l });
 	function connect(from: string, to: string, at: Point) {
+		if (marked.has(from) && chosen.length > 1) {
+			joining = { ids: chosen.map((s) => s.id), to };
+			return;
+		}
 		menu = {
 			at, title: m.cable_between({ a: title(from), b: title(to) }), items: [
 				{ label: m.plan_as_cable(), icon: 'cable', run: () => (dialog = { from, to }) },
@@ -196,6 +316,13 @@
 		const station = byId.get(on.station);
 		const wire = data?.links.find((l) => l.id === on.link);
 		const items: MenuItem[] = [];
+		if (station && marked.has(station.id) && chosen.length > 1) {
+			if (bulk.length) items.push({ label: m.plan_connect_all(), icon: 'cable', run: () => (joining = { ids: chosen.map((s) => s.id) }) });
+			for (const [how, label] of layouts) items.push({ label: label(), icon: how === 'row' || how === 'spread-x' ? 'swap' : 'menu', run: () => arrange(align(how, plan!, positions, movers)) });
+			items.push({ label: m.select_none(), icon: 'close', run: () => (marked = new Set()) });
+			menu = { at, title: m.selected({ count: chosen.length }), items };
+			return;
+		}
 		if (station) {
 			items.push({ label: m.map_open(), icon: 'eye', href: nodeHref(station) });
 			if (station.canEdit)
@@ -212,8 +339,10 @@
 					{ label: m.delete(), icon: 'trash', danger: true, run: () => void remove(wire) }
 				);
 		} else {
+			const here = plan$!.spot(at);
+			if (canCreate) items.push({ label: m.plan_new_here(), icon: 'plus', run: () => (adding = here) });
 			if (canAdd) items.push({ label: m.cable_add(), icon: 'cable', run: () => (dialog = {}) });
-			items.push({ label: m.map_fit(), icon: 'search', run: () => plan$?.fit() }, { label: m.map_rearrange(), icon: 'path', run: () => void savePositions(true) });
+			items.push({ label: m.plan_select_all(), icon: 'check', run: markAll }, { label: m.map_fit(), icon: 'search', run: () => plan$?.fit() }, { label: m.map_rearrange(), icon: 'path', run: () => void rearrange() });
 		}
 		menu = { at, title: station?.title ?? (wire ? between(wire) : m.plan()), items };
 	}
@@ -229,7 +358,7 @@
 			workspace.notice = errorText(e);
 		}
 	}
-	const message = $derived(missed ? m.map_no_match() : moved ? m.map_unsaved() : '');
+	const message = $derived(missed ? m.map_no_match() : failed ? m.map_unsaved() : '');
 	const legend = $derived(
 		colorBy === 'medium'
 			? media.filter((x) => data?.links.some((l) => l.medium === x)).map((x) => ({ color: mediumColor(x), text: mediumLabel(x), wide: false }))
@@ -239,6 +368,7 @@
 
 <svelte:head><title>{m.plan()} – Racklore</title></svelte:head>
 
+<svelte:window onkeydown={keys} onpagehide={() => { if (saved !== written) void store(); }} />
 <div class={['layout', { panel }]}>
 	<div class="main">
 		<div class="bar">
@@ -276,20 +406,25 @@
 				</div>
 			{:else}
 				<NetPlan bind:this={plan$} {plan} {positions} {look} {selected} {link} {focus} {open} onselect={select} onlink={selectLink} ontoggle={toggle} onconnect={connect} onmenu={openMenu}
-					onmove={(id, to) => { saved = new Map(saved).set(id, to); moved = true; }} />
+					{marked} {marking} onmark={mark} onmove={moveTo} onsettle={settle} />
 				<div class="zoom">
 					<button class="icon" onclick={() => plan$?.zoom(1.5)} aria-label={m.zoom_in()}><Icon name="plus" /></button>
 					<button class="icon" onclick={() => plan$?.zoom(0.67)} aria-label={m.zoom_out()}><Icon name="minus" /></button>
 					<button onclick={() => plan$?.fit()}>{m.map_fit()}</button>
+					<button onclick={() => (marking = !marking)} aria-pressed={marking}>{m.plan_select()}</button>
 				</div>
+				{#if chosen.length && !panel}<button class="primary count" onclick={() => (panel = true)}>{m.selected({ count: chosen.length })}</button>{/if}
 			{/if}
 			<p class={['message', { empty: !message }]} role="status">{message}</p>
 		</div>
 		<div class="foot">
 			{#if data}<span class="muted">{m.plan_counts({ devices: data.stations.length, cables })}</span>{#if data.links.length > cables}<span class="muted">{m.plan_guesses({ count: data.links.length - cables })}</span>{/if}{/if}
 			<span class="spacer"></span>
-			<button onclick={() => savePositions()} disabled={!data?.stations.length} class={{ primary: moved }}>{m.map_save()}</button>
-			<button onclick={() => savePositions(true)} disabled={!data?.stations.length}>{m.map_rearrange()}</button>
+			<span class="muted" role="status">{!failed && steps.touched && saved === written ? m.map_saved() : ''}</span>
+			{#if failed}<button class="primary" onclick={store}>{m.map_save()}</button>{/if}
+			<button class="icon" onclick={back} disabled={!steps.past.length} aria-label={m.plan_undo()} title="{m.plan_undo()} ({showKeys('mod+z')})"><Icon name="undo" /></button>
+			<button class="icon" onclick={forth} disabled={!steps.future.length} aria-label={m.plan_redo()} title={m.plan_redo()}><Icon name="redo" /></button>
+			<button onclick={rearrange} disabled={!saved.size}>{m.map_rearrange()}</button>
 			<button onclick={() => save('svg')} disabled={!data?.stations.length || asList}>{m.map_export_svg()}</button>
 			<button onclick={() => save('png')} disabled={!data?.stations.length || asList}>{m.map_export_png()}</button>
 		</div>
@@ -297,6 +432,18 @@
 
 	<aside id="map-panel" hidden={!panel} aria-label={m.map_panel()}>
 		<button class="icon narrow" onclick={() => (panel = false)} aria-label={m.close()}><Icon name="close" /></button>
+		{#if chosen.length && !asList}
+			<section class="picked">
+				{#if bulk.length}<BulkBar items={bulk} bind:selected={marked} onchanged={() => load(true)} />
+				{:else}<p class="muted" role="status">{m.selected({ count: chosen.length })}</p>{/if}
+				{#if chosen.length > 1}
+					<div class="actions" role="group" aria-label={m.plan_align()}>
+						{#if bulk.length}<button onclick={() => (joining = { ids: chosen.map((s) => s.id) })}><Icon name="cable" />{m.plan_connect_all()}</button>{/if}
+						{#each layouts as [how, label] (how)}<button onclick={() => arrange(align(how, plan!, positions, movers))} disabled={movers.size < 2}>{label()}</button>{/each}
+					</div>
+				{/if}
+			</section>
+		{/if}
 		{#if currentLink}
 			<section class="stack">
 				<h2>{m.cable_title({ names: between(currentLink) })}</h2>
@@ -324,6 +471,18 @@
 					<a class="button" href={nodeHref(current)}>{m.map_open()}</a>
 					{#if current.id !== impactOf}<button onclick={() => set({ impact: current.id })}>{m.impact()}</button>{/if}
 				</div>
+				{#if current.canEdit}
+					<div class="actions edits" role="group" aria-label={m.plan_edit({ title: current.title })}>
+						<button onclick={() => (renaming = true)}>{m.rename()}</button>
+						{#each fieldsOf(current.typeId) as [field, label] (field)}<button onclick={(e) => (quick = { field, anchor: e.currentTarget })}>{label()}</button>{/each}
+					</div>
+					{#if deviceTypes.length}
+						<div class="device">
+							<label for="plan-device">{m.field_device_type()}</label>
+							<select id="plan-device" value={current.deviceType} onchange={(e) => redevice(current, e.currentTarget.value)}><option value="">–</option>{#each deviceTypes as o (o)}<option value={o}>{optionLabel(currentType!, o)}</option>{/each}</select>
+						</div>
+					{/if}
+				{/if}
 				{#if current.hidden}<p class="muted small">{m.plan_hidden()}</p>{/if}
 				<NetPath id={current.id} {version} onloaded={(ids) => (way = ids)} />
 				{#key version}<Cables id={current.id} onchanged={() => load(true)} onselect={go} />{/key}
@@ -351,6 +510,10 @@
 	</aside>
 </div>
 {#if menu}{#key menu}<ContextMenu {...menu} onclose={() => (menu = null)} />{/key}{/if}
+{#if joining}<ConnectMany {...joining} links={data?.links ?? []} onclose={() => (joining = null)} onchanged={() => load(true)} />{/if}
+{#if adding}<NewDevice onclose={() => (adding = null)} oncreated={created} />{/if}
+{#if renaming && current && workspace.byId.get(current.id)}<NodeDialogs action={{ kind: 'rename', node: workspace.byId.get(current.id)! }} onclose={() => (renaming = false)} onchanged={() => void load(true)} />{/if}
+{#if quick && current}{#key quick}<QuickEdit id={current.id} title={current.title} status={current.status} {...quick} onclose={() => (quick = null)} onsaved={() => load(true)} />{/key}{/if}
 {#if relating}<RelationDialog {...relating} onclose={() => (relating = null)} oncreated={related} />{/if}
 {#if dialog}<CableDialog {...dialog} onclose={() => (dialog = null)} onchanged={() => { if (currentLink?.relation) set({ cable: '' }); return load(true); }} />{/if}
 
@@ -369,8 +532,12 @@
 	.note { max-width: 60ch; padding: 20px; }
 	.zoom { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 4px; }
 	.zoom button { background: var(--panel); }
+	.count { position: absolute; top: 12px; right: 12px; }
 	.message { position: absolute; top: 8px; left: 50%; width: max-content; max-width: calc(100% - 24px); pointer-events: none; padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); translate: -50%; }
 	.message.empty { display: none; }
+	.picked { display: grid; gap: 10px; }
+	.picked > :global(.bar) { position: static; margin: 0; box-shadow: none; }
+	.edits, .device { margin-top: 8px; }
 	.spacer { flex: 1 0 0; }
 	table { width: 100%; border-collapse: collapse; }
 	th, td { padding: 6px 14px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }

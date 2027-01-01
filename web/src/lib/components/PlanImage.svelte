@@ -34,7 +34,7 @@
 {:else}
 	<!-- Nur als Vorlage für das Bild. -->
 	<div class="stage" aria-hidden="true" inert>
-		<NetPlan bind:this={drawing} {plan} {positions} look={(l) => ({ ...wiring.look(l), dim: false })} selected="" link="" focus={null} open={new Set()} onselect={nothing} onlink={nothing} ontoggle={nothing} onmove={nothing} />
+		<NetPlan bind:this={drawing} {plan} {positions} look={(l) => ({ ...wiring.look(l), dim: false })} selected="" link="" focus={null} open={new Set()} onselect={nothing} onlink={nothing} ontoggle={nothing} />
 	</div>
 {/if}
 

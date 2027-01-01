@@ -2,6 +2,9 @@ import type { Station, TopologyLink } from '#lib/api/client.ts';
 import type { Point } from './graph.ts';
 
 export const CARD = { width: 176, height: 46, guest: 24 };
+/** Ab so vielen Endgeräten an einem Anschlusspunkt fasst der Plan sie zusammen. */
+export const BUNDLE = 25;
+export const bundleKey = (id: string) => `bundle:${id}`;
 const GAP = 22; // zwischen zwei Teilbäumen
 const LANE = 4; // Abstand paralleler Leitungen
 const DROP = 30; // Luft zwischen Gerät und dem, was darunter hängt
@@ -13,11 +16,15 @@ export interface Card {
 	/** Sichtbare Gäste, eingerückt nach Tiefe. Router stehen immer da, weil Kabel an ihnen enden. */
 	guests: { station: Station; depth: number }[];
 	folded: number;
+	/** Endgeräte, die nur an dieser Karte hängen. Sind es zu viele, stehen sie erst nach dem Aufklappen einzeln da. */
+	bundle: number;
 	height: number;
 }
 export interface Plan {
 	cards: Card[];
 	links: TopologyLink[];
+	/** Zusammengefasstes Endgerät → Karte, an der es hängt. */
+	bundled: Map<string, string>;
 	/** Karte, auf der ein Eintrag zu sehen ist. */
 	home: Map<string, string>;
 	/** Übergeordnetes Gerät und Leitung dorthin. */
@@ -49,26 +56,53 @@ export function buildPlan(stations: readonly Station[], links: readonly Topology
 		home.set(s.id, at.id);
 	}
 	const guestsOf = Map.groupBy(stations.filter((s) => home.get(s.id) !== s.id), (s) => s.hosts[0]!);
-	const cards = stations.filter((s) => home.get(s.id) === s.id).map((station): Card => {
-		const all: { station: Station; depth: number }[] = [];
+	const all = stations.filter((s) => home.get(s.id) === s.id).map((station): Card => {
+		const nested: { station: Station; depth: number }[] = [];
 		const add = (id: string, depth: number) => {
 			for (const g of guestsOf.get(id) ?? []) {
 				if (home.get(g.id) !== station.id) continue;
-				all.push({ station: g, depth });
+				nested.push({ station: g, depth });
 				add(g.id, depth + 1);
 			}
 		};
 		add(station.id, 0);
-		const guests = open.has(station.id) ? all : all.filter((g) => g.station.role === 'router').map((g) => ({ ...g, depth: 0 }));
-		const folded = all.length - guests.length;
-		return { station, guests, folded, height: CARD.height + guests.length * CARD.guest + (all.length && (folded || open.has(station.id)) ? CARD.guest : 0) };
+		const guests = open.has(station.id) ? nested : nested.filter((g) => g.station.role === 'router').map((g) => ({ ...g, depth: 0 }));
+		const folded = nested.length - guests.length;
+		return { station, guests, folded, bundle: 0, height: CARD.height + guests.length * CARD.guest + (nested.length && (folded || open.has(station.id)) ? CARD.guest : 0) };
 	});
+	const bundled = new Map<string, string>();
+	for (const [host, members] of crowds(all, links, home)) {
+		const card = all.find((c) => c.station.id === host)!;
+		card.bundle = members.length;
+		card.height += CARD.guest;
+		if (!open.has(bundleKey(host))) for (const id of members) bundled.set(id, host);
+	}
+	for (const [id, host] of bundled) home.set(id, host);
+	const cards = all.filter((c) => !bundled.has(c.station.id));
 	const kept = links.filter((l) => {
 		const [a, b] = [home.get(l.a.entryId), home.get(l.b.entryId)];
 		return a && b && a !== b;
 	});
 	const { parent, auto } = arrangeLevels(cards, kept, home);
-	return { cards, links: kept, home, parent, auto };
+	return { cards, links: kept, bundled, home, parent, auto };
+}
+
+/** Endgeräte ohne Gäste mit genau einem Nachbarn, sofern an ihm zu viele davon hängen. */
+function crowds(cards: readonly Card[], links: readonly TopologyLink[], home: ReadonlyMap<string, string>): Map<string, string[]> {
+	const near = new Map<string, Set<string>>();
+	for (const l of links) {
+		const [a, b] = [home.get(l.a.entryId), home.get(l.b.entryId)];
+		if (!a || !b || a === b) continue;
+		near.set(a, (near.get(a) ?? new Set()).add(b));
+		near.set(b, (near.get(b) ?? new Set()).add(a));
+	}
+	const by = new Map<string, string[]>();
+	for (const c of cards) {
+		const [only, more] = near.get(c.station.id) ?? [];
+		if (!only || more || c.station.role !== '' || c.guests.length || c.folded) continue;
+		by.set(only, [...(by.get(only) ?? []), c.station.id]);
+	}
+	return new Map([...by].filter(([, members]) => members.length >= BUNDLE));
 }
 
 /** Ordnet vom Internet abwärts: Netzwerkgeräte nebeneinander, Endgeräte gestapelt unter ihrem Switch. */
@@ -227,8 +261,34 @@ function arrangeLevels(cards: Card[], links: readonly TopologyLink[], home: Read
 	return { parent, auto };
 }
 
-/** Gespeicherte Plätze gehen vor, alles andere steht nach Ebenen. */
-export const place = (plan: Plan, saved: ReadonlyMap<string, Point>) => new Map([...plan.auto].map(([id, p]) => [id, saved.get(id) ?? p]));
+/**
+ * Gespeicherte Plätze gehen vor. Was danach dazukommt, steht bei seinem übergeordneten Gerät, auch wenn dieses verschoben ist,
+ * und rückt nach unten, bis nichts verdeckt ist.
+ */
+export function place(plan: Plan, saved: ReadonlyMap<string, Point>): Map<string, Point> {
+	const out = new Map<string, Point>();
+	for (const id of plan.auto.keys()) if (saved.has(id)) out.set(id, saved.get(id)!);
+	if (!out.size) return new Map(plan.auto);
+	if (out.size === plan.auto.size) return out;
+	const height = new Map(plan.cards.map((c) => [c.station.id, c.height]));
+	// Übergeordnete stehen in auto immer vor ihren Kindern.
+	const broods = Map.groupBy([...plan.auto.keys()].filter((id) => !out.has(id)), (id) => plan.parent.get(id)?.id ?? '');
+	for (const [parent, ids] of broods) {
+		const [from, to] = [plan.auto.get(parent), out.get(parent)];
+		const at = ids.map((id) => {
+			const p = plan.auto.get(id)!;
+			return { id, x: p.x + (from && to ? to.x - from.x : 0), y: p.y + (from && to ? to.y - from.y : 0), h: height.get(id)! };
+		});
+		const others = [...out].map(([id, p]) => ({ ...p, h: height.get(id)! }));
+		for (let down = Infinity; down; ) {
+			down = 0;
+			for (const a of at) for (const b of others) if (Math.abs(a.x - b.x) < CARD.width && a.y < b.y + b.h && b.y < a.y + a.h) down = Math.max(down, b.y + b.h + ROW - a.y);
+			for (const a of at) a.y += down;
+		}
+		for (const { id, x, y } of at) out.set(id, { x, y });
+	}
+	return out;
+}
 
 export interface Wire { link: TopologyLink; path: string; label: Point }
 
