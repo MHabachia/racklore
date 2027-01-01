@@ -278,7 +278,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Das Image `:1` bekommt alle Versionen bis vor 2.0. Wer selbst entscheiden will, trägt in der `docker-compose.yml` eine feste Version wie `1.3.0` ein.
+Das Image `:1` bekommt alle Versionen bis vor 2.0. Wer selbst entscheiden will, trägt in der `docker-compose.yml` eine feste Version wie `1.4.0` ein.
 
 Das Datenbankschema wird beim Start aktualisiert. Vorher entsteht automatisch eine Kopie unter `/data/backups`.
 Eine ältere Version startet danach nicht mehr mit dieser Datenbank. Zurück geht es nur über ein Backup von vor dem Update.
